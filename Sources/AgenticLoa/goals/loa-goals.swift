@@ -24,7 +24,7 @@ import Glibc
 /// ```
 ///
 /// Every change to a page becomes a revision with an author, whoever made it: a write
-/// through `loa_program_run` is the agent's; a file changed outside (an editor, the pane)
+/// through `LoaLang.Programs.Run` is the agent's; a file changed outside (an editor, the pane)
 /// is picked up as a revision by `outside` the next time the goal is read. The host
 /// installs one store as a `CapabilityServices` service.
 public actor LoaGoals {

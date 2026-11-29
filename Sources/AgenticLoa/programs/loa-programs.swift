@@ -76,7 +76,7 @@ public extension LoaLang.Programs {
         Write a page of a goal and run the goal: compose the installed tools as calls in one \
         program instead of one tool call per step. A page is `page <name> { … }`; pages run \
         in the order they were first written and read each other's bindings (`survey.hits`). \
-        Read the catalog with loa_program_reference first. Reads already done in the goal \
+        Read the catalog with the Loa reference program first. Reads already done in the goal \
         are reused; a completed mutation is never repeated.
         """
 
