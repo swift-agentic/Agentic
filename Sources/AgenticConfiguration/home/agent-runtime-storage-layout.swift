@@ -37,6 +37,10 @@ public struct AgentRuntimeStorageLayout: Sendable, Codable, Hashable {
         directoryURL(for: schema.intentsdir)
     }
 
+    public var workspacesdir: URL {
+        directoryURL(for: schema.workspacesdir)
+    }
+
     public var cachedir: URL {
         directoryURL(for: schema.cachedir)
     }

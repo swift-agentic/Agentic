@@ -5,6 +5,7 @@ import Loa
 import Primitives
 import Surface
 import Testing
+import Writers
 
 private enum AgenticLoaTestingFailure: Error {
     case failed
@@ -168,27 +169,49 @@ enum Capabilities {
         .init(namespace: .init(rawValue: "mail"), name: try? DomainName("mail"), aliases: [try! DomainName("email")]),
     ]
 
-    static func context(ledgers: LoaLedgers = .init()) throws -> CapabilityContext {
+    static func context(goals: LoaGoals = temporaryGoals()) throws -> CapabilityContext {
         CapabilityContext(
             catalog: Catalog(domains: domains),
             inspections: inspections,
-            services: try CapabilityServices().inserting(ledgers)
+            services: try CapabilityServices().inserting(goals)
         )
     }
 
     static let catalog = Loa.Catalog(inspections: inspections, domains: domains)
 }
 
+/// A fresh goal store under the temporary directory.
+func temporaryGoals() -> LoaGoals {
+    LoaGoals(
+        directory: URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+            .appendingPathComponent("agentic-loa-tests-\(UUID().uuidString)", isDirectory: true)
+    )
+}
+
+/// Writes `source` as a page and runs the goal; statements outside a page become page `main`.
 func runProgram(
     _ source: String,
     tools: FakeProgramTools,
     input: (any UserInputProviding)? = nil,
-    ledgers: LoaLedgers = .init(),
-    goal: String? = nil
+    goals: LoaGoals = temporaryGoals(),
+    goal: String? = nil,
+    base: String? = nil
+) async throws -> LoaLang.Programs.Run.Output {
+    let page = source.hasPrefix("page ") ? source : "page main {\n\(source)\n}"
+    return try await LoaLang.Programs.Run().run(
+        .init(goal: goal, source: page, base: base),
+        in: ProgramContext(capability: try Capabilities.context(goals: goals), tools: tools, userInput: input)
+    )
+}
+
+func runGoal(
+    _ input: LoaLang.Programs.Run.Input,
+    goals: LoaGoals,
+    tools: FakeProgramTools = FakeProgramTools([:])
 ) async throws -> LoaLang.Programs.Run.Output {
     try await LoaLang.Programs.Run().run(
-        .init(source: source, goal: goal),
-        in: ProgramContext(capability: try Capabilities.context(ledgers: ledgers), tools: tools, userInput: input)
+        input,
+        in: ProgramContext(capability: try Capabilities.context(goals: goals), tools: tools)
     )
 }
 
@@ -207,17 +230,17 @@ enum AgenticLoaTestSuite {
                 """, "reference")
         }
 
-        Test("a run without the host's ledger service does not start") {
+        Test("a run without the host's goal store does not start") {
             var threw = false
             do {
                 _ = try await LoaLang.Programs.Run().run(
-                    .init(source: "let n = 1;"),
+                    .init(source: "page main {\n    let n = 1;\n}"),
                     in: ProgramContext(capability: CapabilityContext(inspections: Capabilities.inspections))
                 )
             } catch CapabilityServices.Failure.missing_type {
                 threw = true
             }
-            try Expect.equal(threw, true, "LoaLedgers is required")
+            try Expect.equal(threw, true, "LoaGoals is required")
         }
 
         Test("values cross as JSON: sorted object keys, cases as their name") {
@@ -276,14 +299,14 @@ enum AgenticLoaTestSuite {
                 let why = r.error.message;
                 """, tools: tools)
             try Expect.equal(handled.status, "completed", "handled in the program")
-            guard case .object(let pages) = handled.values, case .object(let top)? = pages["_"] else {
+            guard case .object(let pages) = handled.values, case .object(let top)? = pages["main"] else {
                 throw AgenticLoaTestingFailure.failed
             }
             try Expect.equal(top["why"], "offline", "the tool's message")
 
             let invalid = try await runProgram("mail.serch(targets: []);", tools: tools)
             try Expect.equal(invalid.status, "invalid", "invalid")
-            try Expect.equal(invalid.diagnostics, ["1:1: error: mail has no function 'serch'. Did you mean 'search'?"], "diagnostics")
+            try Expect.equal(invalid.diagnostics, ["main.loa:2:1: error: mail has no function 'serch'. Did you mean 'search'?"], "diagnostics")
         }
 
         Test("a host error propagates; a later run of the goal reuses the read and sends once") {
@@ -291,7 +314,7 @@ enum AgenticLoaTestSuite {
                 "mail_tool_search": .output(searchOutput),
                 "mail_tool_send": .hostError,
             ])
-            let ledgers = LoaLedgers()
+            let goals = temporaryGoals()
             let source = """
                 let hits = mail.search(
                     targets: ["*"]
@@ -303,14 +326,14 @@ enum AgenticLoaTestSuite {
                 """
             var threw = false
             do {
-                _ = try await runProgram(source, tools: tools, ledgers: ledgers, goal: "pakwerk")
+                _ = try await runProgram(source, tools: tools, goals: goals, goal: "pakwerk")
             } catch is FakeProgramTools.Held {
                 threw = true
             }
             try Expect.equal(threw, true, "the runtime gets the host's error (an approval it holds)")
 
             await tools.answer("mail_tool_send", with: .output(.object(["id": "m1"])))
-            let second = try await runProgram(source, tools: tools, ledgers: ledgers, goal: "pakwerk")
+            let second = try await runProgram(source, tools: tools, goals: goals, goal: "pakwerk")
             try Expect.equal(second.status, "completed", "completed")
             let names = await tools.tools
             try Expect.equal(names, ["mail_tool_search", "mail_tool_send", "mail_tool_send"], "search once; the held send once more")
@@ -322,7 +345,7 @@ enum AgenticLoaTestSuite {
                 "mail_tool_search": .output(searchOutput),
                 "mail_tool_send": .deferred("intent-7"),
             ])
-            let ledgers = LoaLedgers()
+            let goals = temporaryGoals()
             let unread = try await runProgram("""
                 mail.send(
                     to: ["Client A"],
@@ -331,7 +354,7 @@ enum AgenticLoaTestSuite {
                 let hits = mail.search(
                     targets: ["*"]
                 ).messages;
-                """, tools: tools, ledgers: ledgers, goal: "reply")
+                """, tools: tools, goals: goals, goal: "reply")
             try Expect.equal(unread.status, "completed", "nobody reads the send")
             try Expect.equal(unread.calls, ["mail.send deferred as intent intent-7", "mail.search ran"], "calls")
 
@@ -343,7 +366,7 @@ enum AgenticLoaTestSuite {
                 let hits = mail.search(
                     targets: ["*"]
                 ).messages;
-                """, tools: tools, ledgers: ledgers, goal: "reply")
+                """, tools: tools, goals: goals, goal: "reply")
             let names = await tools.tools
             try Expect.equal(names, ["mail_tool_send", "mail_tool_search"], "no intent manager: still waiting, not proposed again")
             try Expect.equal(rerun.calls, ["mail.send deferred as intent intent-7", "mail.search reused"], "rerun calls")
@@ -358,6 +381,47 @@ enum AgenticLoaTestSuite {
             try Expect.equal(reading.status, "suspended", "reading a deferred value waits for review")
         }
 
+        Test("pages are revisions: edits against a base, stale bases refused, outside edits picked up") {
+            let goals = temporaryGoals()
+            let first = try await runGoal(.init(goal: "g", source: "page survey {\n    let n = 1;\n}"), goals: goals)
+            try Expect.equal(first.status, "completed", "status: \(first.message ?? "")")
+            try Expect.equal(first.pages, ["survey@1 by agent"], "the first revision")
+
+            let edited = try await runGoal(
+                .init(goal: "g", page: "survey", edit: [.init(old: "1", new: "2")], base: "survey@1"),
+                goals: goals
+            )
+            try Expect.equal(edited.pages, ["survey@2 by agent"], "an edit is the next revision")
+
+            let next = try await runGoal(.init(goal: "g", source: "page use {\n    let m = survey.n + 1;\n}"), goals: goals)
+            try Expect.equal(next.pages, ["survey@2 by agent", "use@1 by agent"], "pages in the order first written")
+            guard case .object(let pages) = next.values, case .object(let use)? = pages["use"] else {
+                throw AgenticLoaTestingFailure.failed
+            }
+            try Expect.equal(use["m"], 3, "a later page reads an earlier one")
+
+            let stale = try await runGoal(
+                .init(goal: "g", page: "survey", edit: [.init(old: "2", new: "5")], base: "survey@1"),
+                goals: goals
+            )
+            try Expect.equal(stale.status, "stale", "the page moved past the base")
+            try Expect.equal(stale.source, "page survey {\n    let n = 2;\n}", "the current page comes back")
+
+            let goal = try await goals.goal(titled: "g", in: nil)
+            try FileWriter(goal.sourcefile("survey")).write("page survey {\n    let n = 7;\n}", options: .overwriteWithoutBackup)
+            let outside = try await runGoal(.init(goal: "g"), goals: goals)
+            try Expect.equal(outside.pages, ["survey@3 by outside", "use@1 by agent"], "an outside edit is a revision")
+
+            let shape = try await runGoal(.init(goal: "g", source: "page a {\n}\npage b {\n}"), goals: goals)
+            try Expect.equal(shape.status, "invalid", "one page per file")
+
+            let restarted = LoaGoals(directory: goals.directory)
+            let again = try await runGoal(.init(goal: "g"), goals: restarted)
+            try Expect.equal(again.pages, ["survey@3 by outside", "use@1 by agent"], "the store reads the same goal")
+            let runs = try await restarted.events(of: goal).filter { if case .run = $0 { true } else { false } }
+            try Expect.equal(runs.count, 5, "every run is logged")
+        }
+
         Test("ask goes to the Program's user input") {
             let output = try await runProgram("""
                 let pick = ask(
@@ -366,7 +430,7 @@ enum AgenticLoaTestSuite {
                 );
                 """, tools: FakeProgramTools([:]), input: FakeUserInput(selected: ["1"]))
             try Expect.equal(output.status, "completed", "answered by the host")
-            guard case .object(let pages) = output.values, case .object(let top)? = pages["_"] else {
+            guard case .object(let pages) = output.values, case .object(let top)? = pages["main"] else {
                 throw AgenticLoaTestingFailure.failed
             }
             try Expect.equal(top["pick"], "team", "the chosen option")
@@ -378,7 +442,7 @@ enum AgenticLoaTestSuite {
         Test("check and reference programs") {
             let context = ProgramContext(capability: try Capabilities.context())
             let check = try await LoaLang.Programs.Check().run(
-                .init(source: "for x in [1, 2] {\n    mail.send(\n        to: [\"a\"],\n        body: \"same\"\n    );\n}"),
+                .init(source: "page check {\nfor x in [1, 2] {\n    mail.send(\n        to: [\"a\"],\n        body: \"same\"\n    );\n}\n}"),
                 in: context
             )
             try Expect.equal(check.valid, true, "valid")

@@ -138,6 +138,7 @@ let package = Package(
                 .product(name: "Primitives", package: "Primitives"),
                 .product(name: "Surface", package: "Surface"),
                 .product(name: "Testing", package: "Testing"),
+                .product(name: "Writers", package: "Writers"),
             ]
         ),
         .executableTarget(

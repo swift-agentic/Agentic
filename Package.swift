@@ -317,11 +317,15 @@ let package = Package(
             dependencies: [
                 "Agentic",
                 "AgenticIntents",
+                .product(name: "IO", package: "IO"),
                 .product(name: "Loa", package: "loa"),
                 .product(name: "Macros", package: "Macros"),
                 .product(name: "Primitives", package: "Primitives"),
+                .product(name: "Readers", package: "Readers"),
                 .product(name: "Schema", package: "Schema"),
                 .product(name: "Surface", package: "Surface"),
+                .product(name: "Workspace", package: "Workspace"),
+                .product(name: "Writers", package: "Writers"),
             ]
         ),
         .target(

@@ -34,6 +34,11 @@ public struct AgentRuntimeStorageTreeSchema: Sendable, Codable, Hashable {
         root.directory("intents")
     }
 
+    /// Loa goals, one directory per workspace (`workspaces/<workspace>/<goal-id>/`).
+    public var workspacesdir: PathTreeDirectoryAddress {
+        root.directory("workspaces")
+    }
+
     public var cachedir: PathTreeDirectoryAddress {
         root.directory("cache")
     }
@@ -104,6 +109,7 @@ public struct AgentRuntimeStorageTreeSchema: Sendable, Codable, Hashable {
             tasksdir,
             artifactsdir,
             intentsdir,
+            workspacesdir,
             cachedir,
             tmpdir
         ]
@@ -118,7 +124,8 @@ public struct AgentRuntimeStorageTreeSchema: Sendable, Codable, Hashable {
             "cache/",
             "tmp/",
             "artifacts/",
-            "prepared-intents/"
+            "prepared-intents/",
+            "workspaces/"
         ]
     }
 
@@ -130,6 +137,7 @@ public struct AgentRuntimeStorageTreeSchema: Sendable, Codable, Hashable {
             .directory("tasks"),
             .directory("artifacts"),
             .directory("intents"),
+            .directory("workspaces"),
             .directory("cache"),
             .directory("tmp")
         ]

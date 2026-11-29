@@ -6,72 +6,143 @@ import Primitives
 import Schema
 
 public extension LoaLang.Programs {
-    /// Runs a Loa program against the installed tools.
+    /// Writes a page of a goal and runs the goal's program against the installed tools.
     @Program
     struct Run {
         @JSONSchema
         public struct Input: HashableSource {
-            /// The Loa source: statements, pages, or a one-liner such as `git.status();`.
-            public let source: String
-            /// Runs of the same goal build on each other: completed reads are reused and a
-            /// completed mutation is never repeated. Defaults to `default`.
+            /// The goal, by title. Runs of a goal build on each other: completed reads are
+            /// reused and a completed mutation is never repeated. Defaults to `default`.
             public let goal: String?
+            /// The page to write. Without `source` or `edit`, the goal runs as it is.
+            public let page: String?
+            /// The whole page, `page <name> { … }`: for a new page or a rewrite.
+            public let source: String?
+            /// Changes to the current page: each `old` must occur exactly once.
+            public let edit: [Edit]?
+            /// The revision the edit is based on (`verify@3` or `3`). When the page has
+            /// moved past it (someone else edited it), nothing is written or run and the
+            /// current page comes back.
+            public let base: String?
 
-            public init(source: String, goal: String? = nil) {
-                self.source = source
+            public init(
+                goal: String? = nil,
+                page: String? = nil,
+                source: String? = nil,
+                edit: [Edit]? = nil,
+                base: String? = nil
+            ) {
                 self.goal = goal
+                self.page = page
+                self.source = source
+                self.edit = edit
+                self.base = base
+            }
+        }
+
+        @JSONSchema
+        public struct Edit: HashableSource {
+            public let old: String
+            public let new: String
+
+            public init(old: String, new: String) {
+                self.old = old
+                self.new = new
             }
         }
 
         @JSONSchema
         public struct Output: HashableResult {
             /// `completed`, `failed`, `suspended` (waits for the owner, or reads a call
-            /// still deferred for review) or `invalid` (did not parse or check; nothing ran).
+            /// still deferred for review), `invalid` (did not parse or check; nothing ran)
+            /// or `stale` (the page moved past `base`; nothing was written or run).
             /// A completed run may still hold deferred calls nobody read: see `calls`.
             public let status: String
-            /// What stopped the run, with line and column.
+            /// What stopped the run, with file, line and column.
             public let message: String?
             /// Checker errors and warnings, one per line.
             public let diagnostics: [String]
-            /// Each page's bindings (`_` for top-level statements), as JSON.
+            /// Each page's bindings, as JSON.
             public let values: JSONValue
             /// What each call did in this run: `mail.search ran`, `mail.accounts reused`, …
             public let calls: [String]
+            /// The goal's pages at the revisions this run used: `survey@2 by agent`.
+            public let pages: [String]
+            /// The current page, when `status` is `stale`.
+            public let source: String?
         }
 
         public static let purpose = """
-        Run a Loa program: compose the installed tools as calls in one program instead of \
-        one tool call per step. Read the catalog with loa_program_reference first. Reads \
-        already done in the same goal are reused; a completed mutation is never repeated.
+        Write a page of a goal and run the goal: compose the installed tools as calls in one \
+        program instead of one tool call per step. A page is `page <name> { … }`; pages run \
+        in the order they were first written and read each other's bindings (`survey.hits`). \
+        Read the catalog with loa_program_reference first. Reads already done in the goal \
+        are reused; a completed mutation is never repeated.
         """
 
         public init() {}
 
-        /// The catalog is what the context says the agent may invoke; the ledgers are the
-        /// host's `LoaLedgers` service, so runs of a goal build on each other.
+        /// The catalog is what the context says the agent may invoke; the goal's pages,
+        /// revisions and ledger are the host's `LoaGoals` store.
         public func run(_ input: Input, in context: ProgramContext) async throws -> Output {
-            let ledgers = try context.capability.require(LoaLedgers.self)
-            let goal = input.goal ?? "default"
+            let goals = try context.capability.require(LoaGoals.self)
+            let goal = try await goals.goal(titled: input.goal ?? "default", in: context.capability.workspace)
+
+            if input.source != nil || input.edit != nil {
+                let current = try await goals.pages(of: goal)
+                let page: LoaPageSource
+                do {
+                    page = try LoaPageSource(page: input.page, source: input.source, edit: input.edit, current: current)
+                } catch let failure as LoaPageSource.Failure {
+                    return .invalid(failure.description, pages: current)
+                } catch let failure as Loa.SyntaxFailure {
+                    return .invalid(failure.description, pages: current)
+                }
+                let base: Int?
+                do {
+                    base = try LoaPageSource.revision(input.base, page: page.name)
+                } catch let failure as LoaPageSource.Failure {
+                    return .invalid(failure.description, pages: current)
+                }
+                if case .stale(let moved) = try await goals.write(page.source, page: page.name, base: base, author: "agent", to: goal) {
+                    return Output(
+                        status: "stale",
+                        message: "\(moved.name) is at @\(moved.revision) (by \(moved.author)), not @\(base ?? 0); nothing was written or run. Edit the current page.",
+                        diagnostics: [],
+                        values: .object([:]),
+                        calls: [],
+                        pages: current.map(\.line),
+                        source: moved.source
+                    )
+                }
+            }
+
+            let pages = try await goals.pages(of: goal)
+            guard !pages.isEmpty else {
+                return .invalid("The goal '\(goal.title)' has no pages yet; write one with page and source.", pages: [])
+            }
             let result: Loa.RunResult
             do {
                 result = try await Loa.run(
-                    input.source,
+                    LoaPageSource.sources(pages),
                     catalog: Loa.Catalog(capability: context.capability),
                     executor: ProgramContextExecutor(context: context),
-                    ledger: await ledgers.ledger(for: goal)
+                    ledger: try await goals.ledger(of: goal)
                 )
             } catch let failure as Loa.SyntaxFailure {
-                return Output(status: "invalid", message: failure.description, diagnostics: [], values: .object([:]), calls: [])
+                return .invalid(failure.description, pages: pages)
             } catch let failure as Loa.CheckFailure {
                 return Output(
                     status: "invalid",
                     message: "The program did not check; nothing ran.",
                     diagnostics: failure.diagnostics.map(\.description),
                     values: .object([:]),
-                    calls: []
+                    calls: [],
+                    pages: pages.map(\.line),
+                    source: nil
                 )
             }
-            await ledgers.store(result.ledger, for: goal)
+            try await goals.store(result.ledger, run: result.run, pages: pages, of: goal)
             if let interruption = result.interruption {
                 throw interruption
             }
@@ -80,16 +151,15 @@ public extension LoaLang.Programs {
             for (page, record) in result.pages {
                 values[page] = JSONValue(loa: .record(record))
             }
-            if !result.bindings.fields.isEmpty {
-                values["_"] = JSONValue(loa: .record(result.bindings))
-            }
             let status = result.failure != nil ? "failed" : result.suspension != nil ? "suspended" : "completed"
             return Output(
                 status: status,
                 message: result.failure?.description ?? result.suspension?.description,
                 diagnostics: [],
                 values: .object(values),
-                calls: Self.calls(result.ledger.entries(run: result.run))
+                calls: Self.calls(result.ledger.entries(run: result.run)),
+                pages: pages.map(\.line),
+                source: nil
             )
         }
 
@@ -113,15 +183,19 @@ public extension LoaLang.Programs {
         }
     }
 
-    /// Checks a Loa program without running it.
+    /// Checks a page against its goal without writing or running anything.
     @Program
     struct Check {
         @JSONSchema
         public struct Input: HashableSource {
-            /// The Loa source to check.
-            public let source: String
+            /// The goal whose earlier pages the page may read. Defaults to `default`.
+            public let goal: String?
+            /// The page to check, `page <name> { … }`; it replaces the goal's page of that
+            /// name for the check. Without it, the goal's pages are checked as they are.
+            public let source: String?
 
-            public init(source: String) {
+            public init(goal: String? = nil, source: String? = nil) {
+                self.goal = goal
                 self.source = source
             }
         }
@@ -130,22 +204,37 @@ public extension LoaLang.Programs {
         public struct Output: HashableResult {
             /// No errors: the program can run.
             public let valid: Bool
-            /// Errors and warnings with line and column, the closest match and the signature.
+            /// Errors and warnings with file, line and column, the closest match and the
+            /// signature.
             public let diagnostics: [String]
             /// Each call with an effect, in source order: `mail.send external (loop)`.
             public let effects: [String]
         }
 
         public static let purpose = """
-        Check a Loa program without running it: names, calls and arguments against the \
-        catalog, types, and the effects it would have.
+        Check a page of a goal without writing or running it: names, calls and arguments \
+        against the catalog, types, and the effects it would have.
         """
 
         public init() {}
 
         public func run(_ input: Input, in context: ProgramContext) async throws -> Output {
+            let goals = try context.capability.require(LoaGoals.self)
+            let goal = try await goals.goal(titled: input.goal ?? "default", in: context.capability.workspace)
+            var pages = try await goals.pages(of: goal).map { LoaPageSource(name: $0.name, source: $0.source) }
             do {
-                let result = try Loa.check(input.source, catalog: Loa.Catalog(capability: context.capability))
+                if let source = input.source {
+                    let page = try LoaPageSource(page: nil, source: source, edit: nil, current: [])
+                    if let index = pages.firstIndex(where: { $0.name == page.name }) {
+                        pages[index] = page
+                    } else {
+                        pages.append(page)
+                    }
+                }
+                let result = try Loa.check(
+                    LoaPageSource.sources(pages),
+                    catalog: Loa.Catalog(capability: context.capability)
+                )
                 return Output(
                     valid: result.isValid,
                     diagnostics: result.diagnostics.map(\.description),
@@ -154,6 +243,8 @@ public extension LoaLang.Programs {
                     }
                 )
             } catch let failure as Loa.SyntaxFailure {
+                return Output(valid: false, diagnostics: [failure.description], effects: [])
+            } catch let failure as LoaPageSource.Failure {
                 return Output(valid: false, diagnostics: [failure.description], effects: [])
             }
         }
