@@ -64,6 +64,31 @@ public struct DomainDefinition:
     ) -> ToolIdentifier {
         ToolIdentifier(rawValue: identity(.tool, name)?.raw ?? name)
     }
+
+    /// A program's identifier: `<domain>_program_<name>` once the domain has a primary
+    /// name, until then `fallback` (the lexical path, `loa_lang.programs.run`).
+    public func programIdentifier(
+        _ name: String,
+        fallback: String
+    ) -> ProgramIdentifier {
+        ProgramIdentifier(rawValue: identity(.program, name)?.raw ?? fallback)
+    }
+
+    /// An inference's identifier: `<domain>_inference_<name>`, or `fallback`.
+    public func inferenceIdentifier(
+        _ name: String,
+        fallback: String
+    ) -> InferenceIdentifier {
+        InferenceIdentifier(rawValue: identity(.inference, name)?.raw ?? fallback)
+    }
+
+    /// An agent's identifier: `<domain>_agent_<name>`, or `fallback`.
+    public func agentIdentifier(
+        _ name: String,
+        fallback: String
+    ) -> AgentIdentifier {
+        AgentIdentifier(rawValue: identity(.agent, name)?.raw ?? fallback)
+    }
 }
 
 public protocol Domain:

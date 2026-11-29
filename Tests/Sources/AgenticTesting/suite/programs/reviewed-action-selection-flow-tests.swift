@@ -159,7 +159,7 @@ extension ProgramsFlowTesting {
 
         try Expect.equal(
             Standard.Programs.ReviewedActionSelection.definition.identifier,
-            ProgramIdentifier("standard.programs.reviewed_action_selection"),
+            ProgramIdentifier("standard_program_reviewed_action_selection"),
             "standard ReviewedActionSelection exposes namespaced semantic Program identifier"
         )
         try Expect.equal(

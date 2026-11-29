@@ -118,7 +118,7 @@ extension ProgramsFlowTesting {
 
         try Expect.equal(
             Standard.Programs.SelectNextAction.definition.identifier,
-            ProgramIdentifier("standard.programs.select_next_action"),
+            ProgramIdentifier("standard_program_select_next_action"),
             "standard SelectNextAction exposes namespaced semantic Program identifier"
         )
         try Expect.equal(

@@ -9,6 +9,11 @@ public extension CapabilityReference {
         if case .tool(let identifier) = self {
             return identifier.rawValue
         }
+        // A domain-computed identifier (`loa_program_run`) already names its kind and is
+        // valid for every gateway: it is the name, as a tool's is.
+        if let identity = try? CapabilityIdentity(identifier), identity.kind.rawValue == kind {
+            return identifier
+        }
         return Self.readable(kind: kind, identifier: identifier)
     }
 

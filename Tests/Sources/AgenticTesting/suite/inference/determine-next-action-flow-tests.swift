@@ -38,7 +38,7 @@ extension InferenceFlowTesting {
         )
         try Expect.equal(
             Standard.Inferences.DetermineNextAction.definition.identifier,
-            InferenceIdentifier("standard.inferences.determine_next_action"),
+            InferenceIdentifier("standard_inference_determine_next_action"),
             "determine-next-action exposes stable semantic inference identifier"
         )
         try Expect.equal(

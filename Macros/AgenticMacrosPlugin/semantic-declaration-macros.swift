@@ -264,14 +264,16 @@ private enum AgentMacroSpecification:
         in context: DeclarationMacroContext
     ) throws -> [DeclSyntax] {
         let access = semanticMemberAccessPrefix(context)
-        let identifier = semanticIdentifier(
-            context.lexicalPath
+        let identifier = domainIdentifierExpression(
+            context,
+            category: "Agents",
+            method: "agentIdentifier"
         )
 
         return [
             DeclSyntax(
                 stringLiteral:
-                    "\(access)static let definition: AgentDefinition = .init(identifier: .init(rawValue: \"\(identifier)\"), purpose: Self.purpose, instructions: Self.instructions, capabilities: Self.capabilities, modelSelection: Self.modelSelection, delegation: Self.delegation)"
+                    "\(access)static let definition: AgentDefinition = .init(identifier: \(identifier), purpose: Self.purpose, instructions: Self.instructions, capabilities: Self.capabilities, modelSelection: Self.modelSelection, delegation: Self.delegation)"
             ),
             catalogFactoryDeclaration(
                 in: context,
@@ -298,14 +300,16 @@ private enum InferenceMacroSpecification:
         in context: DeclarationMacroContext
     ) throws -> [DeclSyntax] {
         let access = semanticMemberAccessPrefix(context)
-        let identifier = semanticIdentifier(
-            context.lexicalPath
+        let identifier = domainIdentifierExpression(
+            context,
+            category: "Inferences",
+            method: "inferenceIdentifier"
         )
 
         return [
             DeclSyntax(
                 stringLiteral:
-                    "\(access)static let definition: InferenceDefinition = .init(identifier: .init(rawValue: \"\(identifier)\"), purpose: Self.purpose)"
+                    "\(access)static let definition: InferenceDefinition = .init(identifier: \(identifier), purpose: Self.purpose)"
             ),
             catalogFactoryDeclaration(
                 in: context,
@@ -388,14 +392,16 @@ private enum ProgramMacroSpecification:
         in context: DeclarationMacroContext
     ) throws -> [DeclSyntax] {
         let access = semanticMemberAccessPrefix(context)
-        let identifier = semanticIdentifier(
-            context.lexicalPath
+        let identifier = domainIdentifierExpression(
+            context,
+            category: "Programs",
+            method: "programIdentifier"
         )
 
         return [
             DeclSyntax(
                 stringLiteral:
-                    "\(access)static let definition: ProgramDefinition = .init(identifier: .init(rawValue: \"\(identifier)\"), purpose: Self.purpose)"
+                    "\(access)static let definition: ProgramDefinition = .init(identifier: \(identifier), purpose: Self.purpose)"
             ),
             DeclSyntax(
                 stringLiteral:
@@ -590,6 +596,25 @@ func semanticMemberAccessPrefix(
     }
 
     return context.accessPrefix
+}
+
+/// Inside a domain (`extension LoaLang.Programs { struct Run }`), the domain computes the
+/// identifier, `loa_program_run`, as it does for tools; outside one, or while the domain
+/// has no primary name, it is the lexical path (`loa_lang.programs.run`).
+func domainIdentifierExpression(
+    _ context: DeclarationMacroContext,
+    category: String,
+    method: String
+) -> String {
+    let path = context.lexicalPath
+    let fallback = semanticIdentifier(path)
+    guard path.count >= 3, path[1] == category else {
+        return ".init(rawValue: \"\(fallback)\")"
+    }
+    let name = path[2...]
+        .map { Case.convert($0, to: .snake) }
+        .joined(separator: "_")
+    return "\(path[0]).definition.\(method)(\"\(name)\", fallback: \"\(fallback)\")"
 }
 
 func semanticIdentifier(

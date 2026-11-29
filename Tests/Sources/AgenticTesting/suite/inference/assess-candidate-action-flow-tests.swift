@@ -32,7 +32,7 @@ extension InferenceFlowTesting {
         )
         try Expect.equal(
             Standard.Inferences.AssessCandidateAction.definition.identifier,
-            InferenceIdentifier("standard.inferences.assess_candidate_action"),
+            InferenceIdentifier("standard_inference_assess_candidate_action"),
             "assess-candidate-action exposes stable semantic inference identifier"
         )
 
