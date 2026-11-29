@@ -35,6 +35,9 @@ struct ProgramContextExecutor: Loa.Executor {
             return .failure(failure.result.text ?? Self.message(failure.result.output))
         } catch ProgramContextError.toolInvocationUnavailable {
             return .not_run("this host does not run tools for programs")
+        } catch ProgramContextError.toolNotAvailable {
+            // Refused before anything ran: a failure value the page can handle.
+            return .not_run("\(call.qualifiedName) is not available to this agent")
         }
         // Anything else is the host's: an approval it holds, a denial, cancellation. It
         // propagates, the call is recorded as pending, and the runtime handles it.

@@ -36,6 +36,8 @@ actor FakeProgramTools: ProgramToolExecuting {
         case hostError
         /// Stored as an intent, as the governed executor does for a deferrable call.
         case deferred(String)
+        /// Outside the agent's available set, as the governed executor refuses it.
+        case unavailable
     }
 
     struct Held: Error {}
@@ -65,6 +67,8 @@ actor FakeProgramTools: ProgramToolExecuting {
             )
         case .deferred(let intent)?:
             throw ProgramToolDeferral(tool: identifier, intent: intent)
+        case .unavailable?:
+            throw ProgramContextError.toolNotAvailable(identifier)
         case .hostError?, nil:
             throw Held()
         }
@@ -439,6 +443,17 @@ enum AgenticLoaTestSuite {
             try Expect.equal(log.contains(#""kind":"revision""#), true, "a revision line: \(log)")
             try Expect.equal(log.contains(#""kind":"run""#), true, "a run line")
             try Expect.equal(log.contains("_0"), false, "no positional keys")
+        }
+
+        Test("a tool the agent may not use is a failure value; nothing ran") {
+            let output = try await runProgram("""
+                let r = mail.search(
+                    targets: ["*"]
+                );
+                let why = r.error.message;
+                """, tools: FakeProgramTools(["mail_tool_search": .unavailable]))
+            try Expect.equal(output.status, "completed", "handled in the page")
+            try Expect.equal(output.calls, ["mail.search did not run: mail.search is not available to this agent"], "calls")
         }
 
         Test("ask goes to the Program's user input") {

@@ -8,6 +8,9 @@ public enum ProgramContextError:
     case programInvocationUnavailable
     case userInputUnavailable
     case artifactStorageUnavailable
+    /// The tool is not in the calling agent's available capabilities: a program reaches
+    /// exactly what its agent may reach, nothing installed beyond it.
+    case toolNotAvailable(ToolIdentifier)
 }
 
 public protocol ProgramInferenceExecuting: Sendable {
