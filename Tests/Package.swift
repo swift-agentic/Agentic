@@ -126,6 +126,10 @@ let package = Package(
             branch: "master"
         ),
         .package(url: "https://github.com/loa-lang/loa.git", branch: "master"),
+        .package(
+            url: "https://github.com/swift-lco/Readers.git",
+            branch: "master"
+        ),
         .package(path: ".."),
     ],
     targets: [
@@ -136,6 +140,7 @@ let package = Package(
                 .product(name: "AgenticLoa", package: "Agentic"),
                 .product(name: "Loa", package: "loa"),
                 .product(name: "Primitives", package: "Primitives"),
+                .product(name: "Readers", package: "Readers"),
                 .product(name: "Surface", package: "Surface"),
                 .product(name: "Testing", package: "Testing"),
                 .product(name: "Writers", package: "Writers"),

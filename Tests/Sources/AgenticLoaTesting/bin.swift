@@ -4,6 +4,7 @@ import Foundation
 import Loa
 import Primitives
 import Surface
+import Readers
 import Testing
 import Writers
 
@@ -420,6 +421,24 @@ enum AgenticLoaTestSuite {
             try Expect.equal(again.pages, ["survey@3 by outside", "use@1 by agent"], "the store reads the same goal")
             let runs = try await restarted.events(of: goal).filter { if case .run = $0 { true } else { false } }
             try Expect.equal(runs.count, 5, "every run is logged")
+        }
+
+        Test("the host states the author; the log has readable keys") {
+            let goals = temporaryGoals()
+            let written = try await LoaLang.Programs.Run().run(
+                .init(goal: "a", source: "page survey {\n    let n = 1;\n}"),
+                in: ProgramContext(
+                    capability: try Capabilities.context(goals: goals),
+                    tools: FakeProgramTools([:]),
+                    metadata: [LoaGoals.authorMetadataKey: "levi"]
+                )
+            )
+            try Expect.equal(written.pages, ["survey@1 by levi"], "the person the host names")
+            let goal = try await goals.goal(titled: "a", in: nil)
+            let log = try TextFileReader(goal.logfile).read().text
+            try Expect.equal(log.contains(#""kind":"revision""#), true, "a revision line: \(log)")
+            try Expect.equal(log.contains(#""kind":"run""#), true, "a run line")
+            try Expect.equal(log.contains("_0"), false, "no positional keys")
         }
 
         Test("ask goes to the Program's user input") {

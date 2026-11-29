@@ -35,6 +35,11 @@ public actor LoaGoals {
         self.directory = directory.standardizedFileURL
     }
 
+    /// The invocation metadata key a host sets to the person a run is for (`levi` at the
+    /// terminal or in the pane). Without it, a write is the agent's. Metadata comes from
+    /// the host, never from the model, so the model cannot claim to be someone else.
+    public static let authorMetadataKey = "loa_author"
+
     /// The workspace's folder: its root's name plus a hash of its path, so two checkouts
     /// with the same name stay apart. Without a workspace: `none`.
     public func workspaceDirectory(for workspace: WorkspaceContext?) -> URL {
@@ -244,9 +249,42 @@ public struct LoaGoal: Sendable, Hashable {
         public let at: Date
     }
 
+    /// One log line: `{"kind":"revision","page":"survey","revision":2,…}` or
+    /// `{"kind":"run","run":3,"pages":["survey@2"],…}`.
     public enum Event: Sendable, Codable, Hashable {
         case revision(Revision)
         case run(Run)
+
+        private enum Kind: String, Codable {
+            case revision
+            case run
+        }
+
+        private enum Keys: String, CodingKey {
+            case kind
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            switch try container.decode(Kind.self, forKey: .kind) {
+            case .revision:
+                self = .revision(try Revision(from: decoder))
+            case .run:
+                self = .run(try Run(from: decoder))
+            }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: Keys.self)
+            switch self {
+            case .revision(let revision):
+                try container.encode(Kind.revision, forKey: .kind)
+                try revision.encode(to: encoder)
+            case .run(let run):
+                try container.encode(Kind.run, forKey: .kind)
+                try run.encode(to: encoder)
+            }
+        }
     }
 }
 

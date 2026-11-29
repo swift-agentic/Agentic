@@ -104,7 +104,13 @@ public extension LoaLang.Programs {
                 } catch let failure as LoaPageSource.Failure {
                     return .invalid(failure.description, pages: current)
                 }
-                if case .stale(let moved) = try await goals.write(page.source, page: page.name, base: base, author: "agent", to: goal) {
+                if case .stale(let moved) = try await goals.write(
+                    page.source,
+                    page: page.name,
+                    base: base,
+                    author: context.metadata[LoaGoals.authorMetadataKey] ?? "agent",
+                    to: goal
+                ) {
                     return Output(
                         status: "stale",
                         message: "\(moved.name) is at @\(moved.revision) (by \(moved.author)), not @\(base ?? 0); nothing was written or run. Edit the current page.",
