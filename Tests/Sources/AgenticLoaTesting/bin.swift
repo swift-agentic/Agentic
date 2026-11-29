@@ -32,6 +32,8 @@ actor FakeProgramTools: ProgramToolExecuting {
         case output(JSONValue)
         case toolError(String)
         case hostError
+        /// Stored as an intent, as the governed executor does for a deferrable call.
+        case deferred(String)
     }
 
     struct Held: Error {}
@@ -59,6 +61,8 @@ actor FakeProgramTools: ProgramToolExecuting {
                 tool: identifier,
                 result: .init(call: .init(id: "1", name: identifier.rawValue), output: .object(["message": .string(message)]), isError: true)
             )
+        case .deferred(let intent)?:
+            throw ProgramToolDeferral(tool: identifier, intent: intent)
         case .hostError?, nil:
             throw Held()
         }
@@ -311,6 +315,47 @@ enum AgenticLoaTestSuite {
             let names = await tools.tools
             try Expect.equal(names, ["mail_tool_search", "mail_tool_send", "mail_tool_send"], "search once; the held send once more")
             try Expect.equal(second.calls, ["mail.search reused", "mail.send ran"], "this run's calls")
+        }
+
+        Test("a deferred send is an intent: the run goes on, reading it waits, nothing resends") {
+            let tools = FakeProgramTools([
+                "mail_tool_search": .output(searchOutput),
+                "mail_tool_send": .deferred("intent-7"),
+            ])
+            let ledgers = LoaLedgers()
+            let unread = try await runProgram("""
+                mail.send(
+                    to: ["Client A"],
+                    body: "Tuesday works"
+                );
+                let hits = mail.search(
+                    targets: ["*"]
+                ).messages;
+                """, tools: tools, ledgers: ledgers, goal: "reply")
+            try Expect.equal(unread.status, "completed", "nobody reads the send")
+            try Expect.equal(unread.calls, ["mail.send deferred as intent intent-7", "mail.search ran"], "calls")
+
+            let rerun = try await runProgram("""
+                mail.send(
+                    to: ["Client A"],
+                    body: "Tuesday works"
+                );
+                let hits = mail.search(
+                    targets: ["*"]
+                ).messages;
+                """, tools: tools, ledgers: ledgers, goal: "reply")
+            let names = await tools.tools
+            try Expect.equal(names, ["mail_tool_send", "mail_tool_search"], "no intent manager: still waiting, not proposed again")
+            try Expect.equal(rerun.calls, ["mail.send deferred as intent intent-7", "mail.search reused"], "rerun calls")
+
+            let reading = try await runProgram("""
+                let sent = mail.send(
+                    to: ["Client B"],
+                    body: "Wednesday"
+                );
+                let id = sent.id;
+                """, tools: tools)
+            try Expect.equal(reading.status, "suspended", "reading a deferred value waits for review")
         }
 
         Test("ask goes to the Program's user input") {

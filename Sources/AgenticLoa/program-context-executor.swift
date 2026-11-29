@@ -1,4 +1,5 @@
 import Agentic
+import AgenticIntents
 import Loa
 import Primitives
 import Surface
@@ -19,8 +20,16 @@ struct ProgramContextExecutor: Loa.Executor {
         }
         let identifier = ToolIdentifier(rawValue: "\(call.domain)_tool_\(call.function)")
         do {
-            let output = try await context.invoke(identifier, input: JSONValue.object(input), as: JSONValue.self)
+            let output = try await context.invoke(
+                identifier,
+                input: JSONValue.object(input),
+                as: JSONValue.self,
+                deferrable: true
+            )
             return .value(Loa.Value(json: output))
+        } catch let deferral as ProgramToolDeferral {
+            // Stored as an intent for review: the program goes on until it needs the value.
+            return .deferred(reference: deferral.intent)
         } catch let failure as ProgramToolFailure {
             // The tool ran and reported an error: a failure value the program can handle.
             return .failure(failure.result.text ?? Self.message(failure.result.output))
@@ -67,6 +76,28 @@ struct ProgramContextExecutor: Loa.Executor {
             return .bool(flag)
         case .form:
             return nil
+        }
+    }
+
+    /// What became of an intent: its output once executed, not run when it ended any other
+    /// way, waiting while it is under review. Without an intent manager nothing can tell, so
+    /// the call keeps waiting.
+    func resolve(deferred reference: String, call: Loa.Call) async -> Loa.DeferredResolution {
+        guard let manager = try? context.capability.require(Intents.Manager.self),
+              let id = try? Intents.Intent.ID(reference),
+              let intent = try? await manager.intent(id)
+        else {
+            return .waiting
+        }
+        switch intent.status {
+        case .pending, .approved, .executing:
+            return .waiting
+        case .executed:
+            return .done(Loa.Value(json: intent.execution?.output ?? .null))
+        case .failed:
+            return .not_run(intent.execution?.error ?? "intent \(reference) failed")
+        case .denied, .cancelled, .expired:
+            return .not_run("intent \(reference) was \(intent.status.rawValue)")
         }
     }
 

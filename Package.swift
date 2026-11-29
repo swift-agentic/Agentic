@@ -316,6 +316,7 @@ let package = Package(
             name: "AgenticLoa",
             dependencies: [
                 "Agentic",
+                "AgenticIntents",
                 .product(name: "Loa", package: "loa"),
                 .product(name: "Macros", package: "Macros"),
                 .product(name: "Primitives", package: "Primitives"),

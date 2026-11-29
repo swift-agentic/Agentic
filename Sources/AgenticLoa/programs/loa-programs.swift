@@ -25,8 +25,9 @@ public extension LoaLang.Programs {
 
         @JSONSchema
         public struct Output: HashableResult {
-            /// `completed`, `failed`, `suspended` (waits for the owner) or `invalid` (did
-            /// not parse or check; nothing ran).
+            /// `completed`, `failed`, `suspended` (waits for the owner, or reads a call
+            /// still deferred for review) or `invalid` (did not parse or check; nothing ran).
+            /// A completed run may still hold deferred calls nobody read: see `calls`.
             public let status: String
             /// What stopped the run, with line and column.
             public let message: String?
@@ -104,6 +105,7 @@ public extension LoaLang.Programs {
                 case .settled(let call, let done, _, let by): "\(call.function) settled \(done ? "done" : "not done") by \(by.rawValue)"
                 case .released(let call, _, let reason): "\(call.function) released\(reason.map { ": \($0)" } ?? "")"
                 case .pending(let call, let message): "\(call.function) pending: \(message)"
+                case .deferred(let call, let reference): "\(call.function) deferred as intent \(reference)"
                 case .answered(let call, _): "\(call.function) answered"
                 case .intended, .asked, .bound: nil
                 }

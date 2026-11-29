@@ -32,6 +32,34 @@ public protocol ProgramToolExecuting: Sendable {
     where
         Input: Encodable & Sendable,
         Output: Decodable & Sendable
+
+    /// With `deferrable`, a call the approval handler defers may be stored as an intent
+    /// and thrown back as `ProgramToolDeferral`; without it, a deferral suspends.
+    func execute<Input, Output>(
+        _ identifier: ToolIdentifier,
+        input: Input,
+        as output: Output.Type,
+        deferrable: Bool
+    ) async throws -> Output
+    where
+        Input: Encodable & Sendable,
+        Output: Decodable & Sendable
+}
+
+public extension ProgramToolExecuting {
+    /// Executors that cannot store intents treat every call as not deferrable.
+    func execute<Input, Output>(
+        _ identifier: ToolIdentifier,
+        input: Input,
+        as output: Output.Type,
+        deferrable _: Bool
+    ) async throws -> Output
+    where
+        Input: Encodable & Sendable,
+        Output: Decodable & Sendable
+    {
+        try await execute(identifier, input: input, as: output)
+    }
 }
 
 public protocol ProgramExecuting: Sendable {
@@ -99,10 +127,14 @@ public struct ProgramContext: Sendable {
         )
     }
 
+    /// Invokes a tool through the host's governed path. `deferrable` says this program can
+    /// go on without the result: a call the host defers for review then throws
+    /// `ProgramToolDeferral` instead of suspending the program.
     public func invoke<Input, Output>(
         _ identifier: ToolIdentifier,
         input: Input,
-        as output: Output.Type
+        as output: Output.Type,
+        deferrable: Bool = false
     ) async throws -> Output
     where
         Input: Encodable & Sendable,
@@ -115,7 +147,8 @@ public struct ProgramContext: Sendable {
         return try await tools.execute(
             identifier,
             input: input,
-            as: output
+            as: output,
+            deferrable: deferrable
         )
     }
 
