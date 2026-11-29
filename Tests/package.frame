@@ -6,6 +6,7 @@ let tests: Tests = .{
         .assertions = ["t_agentic_assertions"],
         .context = ["t_agentic_context_window", "t_agentic_context"],
         .frame = ["t_agentic_frame"],
+        .loa = ["t_agentic_loa"],
         .math = ["t_agentic_math"],
         .sensitivity = ["t_agentic_sensitivity"],
         .structures = ["t_agentic_structures"],

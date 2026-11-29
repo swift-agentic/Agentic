@@ -55,6 +55,10 @@ let package = Package(
             name: "t_agentic_structures",
             targets: ["AgenticStructuresTesting"]
         ),
+        .executable(
+            name: "t_agentic_loa",
+            targets: ["AgenticLoaTesting"]
+        ),
     ],
     dependencies: [
         .package(
@@ -121,9 +125,21 @@ let package = Package(
             url: "https://github.com/swift-lco/Sensitivity.git",
             branch: "master"
         ),
+        .package(url: "https://github.com/loa-lang/loa.git", branch: "master"),
         .package(path: ".."),
     ],
     targets: [
+        .executableTarget(
+            name: "AgenticLoaTesting",
+            dependencies: [
+                .product(name: "Agentic", package: "Agentic"),
+                .product(name: "AgenticLoa", package: "Agentic"),
+                .product(name: "Loa", package: "loa"),
+                .product(name: "Primitives", package: "Primitives"),
+                .product(name: "Surface", package: "Surface"),
+                .product(name: "Testing", package: "Testing"),
+            ]
+        ),
         .executableTarget(
             name: "AgenticStructuresTesting",
             dependencies: [

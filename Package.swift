@@ -92,6 +92,12 @@ let package = Package(
             targets: ["AgenticIntents"]
         ),
 
+        // the Loa language: the model writes one program over the tools it may invoke
+        .library(
+            name: "AgenticLoa",
+            targets: ["AgenticLoa"]
+        ),
+
         // known model library
         .library(
             name: "AgenticModels",
@@ -221,6 +227,7 @@ let package = Package(
             branch: "master"
         ),
         .package(url: "https://github.com/swift-tooling/Testing.git", branch: "master"),
+        .package(url: "https://github.com/loa-lang/loa.git", branch: "master"),
     ],
     targets: [
         .target(
@@ -303,6 +310,17 @@ let package = Package(
                 .product(name: "Readers", package: "Readers"),
                 .product(name: "Schema", package: "Schema"),
                 .product(name: "Writers", package: "Writers"),
+            ]
+        ),
+        .target(
+            name: "AgenticLoa",
+            dependencies: [
+                "Agentic",
+                .product(name: "Loa", package: "loa"),
+                .product(name: "Macros", package: "Macros"),
+                .product(name: "Primitives", package: "Primitives"),
+                .product(name: "Schema", package: "Schema"),
+                .product(name: "Surface", package: "Surface"),
             ]
         ),
         .target(
