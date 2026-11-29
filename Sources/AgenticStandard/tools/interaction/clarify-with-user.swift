@@ -18,7 +18,7 @@ public extension Standard.Tools {
             /// Whether the user must answer or may skip the request.
             public let requirement: SurfaceQuestion.Requirement?
 
-            /// The semantic input shape the user should answer: `kind` is `text`, `choice`, `confirmation` or `form`, with its configuration under the same-named key. A choice lists `options` (each `id`, `label`, `value`) and sets `rule` to `one` (exactly one option, or a custom value when `allowsCustomValue`) or `many` (between `minimum` and `maximum` options); `defaults` holds initially selected option ids. The user's choice comes back as `{"kind":"choice","choice":{"selected":[ids],"custom":value?}}`. `presentation.preferredControl` only controls rendering.
+            /// The semantic input shape the user should answer: `kind` is `text`, `choice`, `confirmation` or `form`, with its configuration under the same-named key. A choice lists `options` (each `id`, `label`, `value`, and an optional `preview`: `{"format":"preformatted"|"code"|"diff"|"prose","text":...}` shown while the option is current, for comparing layouts, code or changes) and sets `rule` to `one` (exactly one option, or a custom value when `allowsCustomValue`) or `many` (between `minimum` and `maximum` options); `defaults` holds initially selected option ids. The user's choice comes back as `{"kind":"choice","choice":{"selected":[ids],"custom":value?}}`. `presentation.preferredControl` only controls rendering.
             public let input: SurfaceQuestion
 
             /// Optional rendering hints. Presentation controls such as `text_field` are not valid `input.kind` values.

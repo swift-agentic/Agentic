@@ -1,5 +1,5 @@
 {
-  "originHash" : "413d36bf68f16e256d2796ab1f3802959f09c3e181ecbe5fd27052c43048321e",
+  "originHash" : "d454af23ce4ec2ef6330e4a8c4455e204be605489bd4c60f271a06ba6b33e5d9",
   "pins" : [
     {
       "identity" : "arguments",
@@ -125,6 +125,15 @@
       "state" : {
         "branch" : "master",
         "revision" : "8af7b5e20aaf123d2908662c238ac5507c68298c"
+      }
+    },
+    {
+      "identity" : "loa",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/loa-lang/loa.git",
+      "state" : {
+        "branch" : "master",
+        "revision" : "60f0f7f8fa667455f33404612f73aa09517ffd04"
       }
     },
     {
@@ -304,7 +313,7 @@
       "location" : "https://github.com/swift-lco/Surface.git",
       "state" : {
         "branch" : "master",
-        "revision" : "4837cac2f5d6b1255d13130bb1a88083f9d82921"
+        "revision" : "c3723e62c363c84bd520ab11f6c3f004f4433e07"
       }
     },
     {
