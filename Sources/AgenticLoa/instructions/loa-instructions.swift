@@ -16,12 +16,24 @@ public extension LoaLang.Instructions {
         and runs them in the order they were first written. `loa_program_check` checks a
         page without running; `loa_program_reference` lists the functions you may call.
 
-        let hits = mail.search(targets: ["*"], text: "invoice").messages;
+        let hits = mail.search(
+            targets: ["*"],
+            text: "invoice"
+        ).messages;
+
         let unread = hits.where(.unread);
+
         for message in unread {
-            let sent = mail.send(to: [message.from], body: "Thanks: \\(message.subject)");
+            let sent = mail.send(
+                to: [message.from],
+                body: "Thanks: \\(message.subject)"
+            );
         }
-        let pick = ask("Which account?", options: ["levi", "team"]);
+
+        let pick = ask(
+            "Which account?",
+            options: ["levi", "team"]
+        );
 
         - Calls are `domain.function(label: value)`; results are typed records.
         - Later pages read earlier pages' bindings: `survey.hits`.
@@ -48,12 +60,22 @@ public extension LoaLang.Instructions {
             LoaLang.Instructions.catalog
         }
 
+        /// Full signatures for the domains of the agent's visible tools, one line of names
+        /// for every other available domain (expanded with `loa_program_reference`). Without
+        /// the agent's capability state, every domain is written out.
         public func instruction(in context: CapabilityContext) async throws -> InstructionDefinition? {
-            let reference = Loa.Catalog(capability: context).reference()
+            let expanded = await Loa.Catalog.expandedDomains(in: context)
+            let reference = Loa.Catalog(capability: context).reference(expanding: expanded)
             guard !reference.isEmpty else { return nil }
             return InstructionDefinition(
                 identifier: identifier,
-                content: "LOA CATALOG\n\nThe functions your programs may call:\n\n" + reference
+                content: """
+                LOA CATALOG
+
+                The functions your programs may call. Domains listed by name only: read their \
+                signatures with `loa_program_reference` (domains: [...]) before calling them.
+
+                """ + reference
             )
         }
     }

@@ -15,6 +15,18 @@ public extension Loa.Catalog {
         )
     }
 
+    /// The domains written out in full for this context: those of the running agent's
+    /// visible tools. Nil (every domain in full) when the context has no agent state, as
+    /// for a program run from the terminal.
+    static func expandedDomains(in capability: CapabilityContext) async -> Set<String>? {
+        guard let capabilities = capability.capabilities else { return nil }
+        return Set(
+            await capabilities.snapshot().visible.tools.compactMap { identifier in
+                (try? CapabilityIdentity(identifier.rawValue))?.domain.raw
+            }
+        )
+    }
+
     init(inspections: [CapabilityInspection], domains: [DomainDefinition] = []) {
         var order: [String] = []
         var functions: [String: [Loa.Function]] = [:]

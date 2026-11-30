@@ -38,6 +38,17 @@ struct ProgramContextExecutor: Loa.Executor {
         } catch ProgramContextError.toolNotAvailable {
             // Refused before anything ran: a failure value the page can handle.
             return .not_run("\(call.qualifiedName) is not available to this agent")
+        } catch let error as ToolExecution.Error {
+            switch error.failure.phase {
+            case .decode, .preflight:
+                // Never reached the tool (bad arguments, "not a git repository"): the page
+                // gets a failure value it can handle.
+                return .not_run(error.failure.message)
+            case .call, .process, .encode:
+                // The tool started and recovery could not tell what happened: a safe call
+                // reads it as a failure, a guarded one is settled before the page goes on.
+                return .unknown(error.failure.message)
+            }
         }
         // Anything else is the host's: an approval it holds, a denial, cancellation. It
         // propagates, the call is recorded as pending, and the runtime handles it.

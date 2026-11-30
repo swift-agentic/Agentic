@@ -14,7 +14,9 @@ public extension LoaLang.Programs {
             /// The goal, by title. Runs of a goal build on each other: completed reads are
             /// reused and a completed mutation is never repeated. Defaults to `default`.
             public let goal: String?
-            /// The page to write. Without `source` or `edit`, the goal runs as it is.
+            /// The page to write and run. Only this page runs: earlier pages are not run
+            /// again, it reads their bindings as their last runs left them. Without `source`
+            /// or `edit`, the page runs as it is; without `page`, the whole goal runs.
             public let page: String?
             /// The whole page, `page <name> { … }`: for a new page or a rewrite.
             public let source: String?
@@ -62,7 +64,7 @@ public extension LoaLang.Programs {
             public let message: String?
             /// Checker errors and warnings, one per line.
             public let diagnostics: [String]
-            /// Each page's bindings, as JSON.
+            /// The bindings of the pages that ran, as JSON.
             public let values: JSONValue
             /// What each call did in this run: `mail.search ran`, `mail.accounts reused`, …
             public let calls: [String]
@@ -73,11 +75,11 @@ public extension LoaLang.Programs {
         }
 
         public static let purpose = """
-        Write a page of a goal and run the goal: compose the installed tools as calls in one \
-        program instead of one tool call per step. A page is `page <name> { … }`; pages run \
-        in the order they were first written and read each other's bindings (`survey.hits`). \
-        Read the catalog with the Loa reference program first. Reads already done in the goal \
-        are reused; a completed mutation is never repeated.
+        Write a page of a goal and run it: compose the installed tools as calls in one \
+        program instead of one tool call per step. A page is `page <name> { … }`; it reads \
+        earlier pages' bindings (`survey.hits`) as their last runs left them, without running \
+        them again. Reads already done in the goal are reused; a completed mutation is never \
+        repeated.
         """
 
         public init() {}
@@ -88,6 +90,8 @@ public extension LoaLang.Programs {
             let goals = try context.capability.require(LoaGoals.self)
             let goal = try await goals.goal(titled: input.goal ?? "default", in: context.capability.workspace)
 
+            // The page this run executes: the one written, or the one named.
+            var target = input.page
             if input.source != nil || input.edit != nil {
                 let current = try await goals.pages(of: goal)
                 let page: LoaPageSource
@@ -98,6 +102,7 @@ public extension LoaLang.Programs {
                 } catch let failure as Loa.SyntaxFailure {
                     return .invalid(failure.description, pages: current)
                 }
+                target = page.name
                 let base: Int?
                 do {
                     base = try LoaPageSource.revision(input.base, page: page.name)
@@ -124,6 +129,9 @@ public extension LoaLang.Programs {
             }
 
             let pages = try await goals.pages(of: goal)
+            if let name = target, !pages.contains(where: { $0.name == name }) {
+                return .invalid("The goal '\(goal.title)' has no page '\(name)'; write it with page and source.", pages: pages)
+            }
             guard !pages.isEmpty else {
                 return .invalid("The goal '\(goal.title)' has no pages yet; write one with page and source.", pages: [])
             }
@@ -133,7 +141,8 @@ public extension LoaLang.Programs {
                     LoaPageSource.sources(pages),
                     catalog: Loa.Catalog(capability: context.capability),
                     executor: ProgramContextExecutor(context: context),
-                    ledger: try await goals.ledger(of: goal)
+                    ledger: try await goals.ledger(of: goal),
+                    options: .init(pages: target.map { Set([$0]) })
                 )
             } catch let failure as Loa.SyntaxFailure {
                 return .invalid(failure.description, pages: pages)
@@ -154,7 +163,7 @@ public extension LoaLang.Programs {
             }
 
             var values: [String: JSONValue] = [:]
-            for (page, record) in result.pages {
+            for (page, record) in result.pages where target.map({ $0 == page }) ?? true {
                 values[page] = JSONValue(loa: .record(record))
             }
             let status = result.failure != nil ? "failed" : result.suspension != nil ? "suspended" : "completed"
@@ -261,7 +270,8 @@ public extension LoaLang.Programs {
     struct Reference {
         @JSONSchema
         public struct Input: HashableSource {
-            /// Only these domains; all when empty or omitted.
+            /// These domains with full signatures; omitted, the agent's own domains in
+            /// full and every other one by function names.
             public let domains: [String]?
 
             public init(domains: [String]? = nil) {
@@ -271,26 +281,29 @@ public extension LoaLang.Programs {
 
         @JSONSchema
         public struct Output: HashableResult {
-            /// One signature per line, grouped by domain, then the named types.
+            /// One signature per line, grouped by domain, then the domains listed by name
+            /// and the named types.
             public let reference: String
         }
 
         public static let purpose = """
         The functions a Loa program may call, one signature per line with its effect, \
-        grouped by domain. Read it before writing a program.
+        grouped by domain. Name the domains to read their signatures before calling them.
         """
 
         public init() {}
 
         public func run(_ input: Input, in context: ProgramContext) async throws -> Output {
             let catalog = Loa.Catalog(capability: context.capability)
-            var selected = catalog
             if let domains = input.domains, !domains.isEmpty {
+                var selected = catalog
                 selected.domains = catalog.domains.filter { domain in
                     domains.contains(domain.name) || domain.aliases.contains(where: domains.contains)
                 }
+                return Output(reference: selected.reference())
             }
-            return Output(reference: selected.reference())
+            let expanded = await Loa.Catalog.expandedDomains(in: context.capability)
+            return Output(reference: catalog.reference(expanding: expanded))
         }
     }
 }

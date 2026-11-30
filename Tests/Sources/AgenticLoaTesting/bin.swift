@@ -38,6 +38,13 @@ actor FakeProgramTools: ProgramToolExecuting {
         case deferred(String)
         /// Outside the agent's available set, as the governed executor refuses it.
         case unavailable
+        /// Refused by the tool's preflight: it never ran.
+        case preflight(String)
+    }
+
+    struct Refusal: Error, LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
     }
 
     struct Held: Error {}
@@ -69,6 +76,12 @@ actor FakeProgramTools: ProgramToolExecuting {
             throw ProgramToolDeferral(tool: identifier, intent: intent)
         case .unavailable?:
             throw ProgramContextError.toolNotAvailable(identifier)
+        case .preflight(let message)?:
+            throw ToolExecution.Error(
+                call: .init(id: "1", tool: identifier),
+                phase: .preflight,
+                underlying: Refusal(message: message)
+            )
         case .hostError?, nil:
             throw Held()
         }
@@ -427,6 +440,32 @@ enum AgenticLoaTestSuite {
             try Expect.equal(runs.count, 5, "every run is logged")
         }
 
+        Test("a page that stops does not block the next one: only the written page runs") {
+            let goals = temporaryGoals()
+            let tools = FakeProgramTools([
+                "mail_tool_search": .preflight("No such mailbox"),
+            ])
+            let broken = try await runGoal(
+                .init(goal: "g", source: "page state {\n    let n = 1;\n    let r = mail.search(\n        targets: [\"*\"]\n    ).messages;\n}"),
+                goals: goals,
+                tools: tools
+            )
+            try Expect.equal(broken.status, "failed", "the first page stops: \(broken.message ?? "")")
+
+            let next = try await runGoal(
+                .init(goal: "g", source: "page find {\n    let m = state.n + 1;\n}"),
+                goals: goals,
+                tools: tools
+            )
+            try Expect.equal(next.status, "completed", "status: \(next.message ?? "")")
+            try Expect.equal(next.calls, [], "the stopped page is not run again")
+            guard case .object(let pages) = next.values, case .object(let find)? = pages["find"] else {
+                throw AgenticLoaTestingFailure.failed
+            }
+            try Expect.equal(find["m"], 2, "state.n as its last run left it")
+            try Expect.equal(pages["state"] == nil, true, "values of the page that ran only")
+        }
+
         Test("the host states the author; the log has readable keys") {
             let goals = temporaryGoals()
             let written = try await LoaLang.Programs.Run().run(
@@ -454,6 +493,17 @@ enum AgenticLoaTestSuite {
                 """, tools: FakeProgramTools(["mail_tool_search": .unavailable]))
             try Expect.equal(output.status, "completed", "handled in the page")
             try Expect.equal(output.calls, ["mail.search did not run: mail.search is not available to this agent"], "calls")
+        }
+
+        Test("a preflight refusal is a failure value; the page goes on") {
+            let output = try await runProgram("""
+                let r = mail.search(
+                    targets: ["*"]
+                );
+                let why = r.error.message;
+                """, tools: FakeProgramTools(["mail_tool_search": .preflight("No such mailbox")]))
+            try Expect.equal(output.status, "completed", "handled in the page")
+            try Expect.equal(output.calls, ["mail.search did not run: No such mailbox"], "calls")
         }
 
         Test("ask goes to the Program's user input") {
