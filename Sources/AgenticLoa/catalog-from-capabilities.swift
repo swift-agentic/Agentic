@@ -64,22 +64,24 @@ public extension Loa.Catalog {
         var counts: [String: Int] = [:]
         var hints: [String: [String: Int]] = [:]
         var resultHints: [String: String] = [:]
+        var firstDomain: [String: String] = [:]
 
-        func count(_ type: Loa.ValueType, hint: String?, result: String?) {
+        func count(_ type: Loa.ValueType, hint: String?, result: String?, domain: String) {
             switch type {
             case .optional(let wrapped):
-                count(wrapped, hint: hint, result: result)
+                count(wrapped, hint: hint, result: result, domain: domain)
             case .array(let element):
-                count(element, hint: hint.map(Self.singular), result: result)
+                count(element, hint: hint.map(Self.singular), result: result, domain: domain)
             case .dictionary(_, let value):
-                count(value, hint: hint.map(Self.singular), result: result)
+                count(value, hint: hint.map(Self.singular), result: result, domain: domain)
             case .record(let record):
                 for field in record.fields {
-                    count(field.type, hint: field.name, result: nil)
+                    count(field.type, hint: field.name, result: nil, domain: domain)
                 }
                 guard record.name == nil, record.fields.count >= minimumFields else { return }
                 let key = type.description
                 counts[key, default: 0] += 1
+                if firstDomain[key] == nil { firstDomain[key] = domain }
                 if let hint { hints[key, default: [:]][hint, default: 0] += 1 }
                 if let result, resultHints[key] == nil { resultHints[key] = result }
             default:
@@ -88,21 +90,32 @@ public extension Loa.Catalog {
         }
         for domain in domains {
             for function in domain.functions {
-                count(function.result, hint: nil, result: domain.name + "_" + function.name)
+                count(function.result, hint: nil, result: domain.name + "_" + function.name, domain: domain.name)
                 for parameter in function.parameters {
-                    count(parameter.type, hint: parameter.label, result: nil)
+                    count(parameter.type, hint: parameter.label, result: nil, domain: domain.name)
                 }
             }
         }
 
+        // A name two shapes want goes to the one seen first; the other takes its domain's
+        // prefix (`IoCandidate`), then a number only if that is taken too.
         var names: [String: String] = [:]
         var taken = Set(types.keys)
-        for key in counts.keys.sorted() where counts[key, default: 0] > 1 {
+        let recurring = counts.keys.filter { counts[$0, default: 0] > 1 }.sorted { lhs, rhs in
+            let left = domains.firstIndex { $0.name == firstDomain[lhs] } ?? .max
+            let right = domains.firstIndex { $0.name == firstDomain[rhs] } ?? .max
+            return (left, lhs) < (right, rhs)
+        }
+        for key in recurring {
             let hint = hints[key]?.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? resultHints[key] ?? "Record"
             var name = Self.typeName(hint)
+            if taken.contains(name), let domain = firstDomain[key] {
+                name = Self.typeName(domain) + Self.typeName(hint)
+            }
             var suffix = 2
+            let base = name
             while taken.contains(name) {
-                name = Self.typeName(hint) + String(suffix)
+                name = base + String(suffix)
                 suffix += 1
             }
             taken.insert(name)
@@ -235,7 +248,8 @@ public extension Loa.Catalog {
         case .string("array")?:
             return .array(object["items"].map(valueType) ?? .any)
         case .string("object")?:
-            if case .object(let properties)? = object["properties"] {
+            // No declared fields: unknown, not an empty record.
+            if case .object(let properties)? = object["properties"], !properties.isEmpty {
                 var required: [String] = []
                 if case .array(let names)? = object["required"] {
                     required = names.compactMap { if case .string(let name) = $0 { name } else { nil } }

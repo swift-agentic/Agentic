@@ -446,6 +446,47 @@ public extension ToolPreflight {
                     return document.title
                 }
             }
+
+            /// One key naming the kind, holding the payload: `{"command":{"line":…}}`.
+            private enum Kind: String, CodingKey {
+                case command, difference, report
+            }
+
+            /// Previews stored before the named form: `{"command":{"_0":{…}}}`.
+            private enum Positional: String, CodingKey {
+                case _0
+            }
+
+            public init(from decoder: any Decoder) throws {
+                let container = try decoder.container(keyedBy: Kind.self)
+                guard let kind = container.allKeys.first, container.allKeys.count == 1 else {
+                    throw DecodingError.dataCorrupted(
+                        .init(codingPath: decoder.codingPath, debugDescription: "Preview content is one key: command, difference or report.")
+                    )
+                }
+                func payload<T: Decodable>(_ type: T.Type) throws -> T {
+                    if let positional = try? container.nestedContainer(keyedBy: Positional.self, forKey: kind),
+                       positional.contains(._0)
+                    {
+                        return try positional.decode(T.self, forKey: ._0)
+                    }
+                    return try container.decode(T.self, forKey: kind)
+                }
+                switch kind {
+                case .command: self = .command(try payload(Command.self))
+                case .difference: self = .difference(try payload(Difference.self))
+                case .report: self = .report(try payload(ReportDocument.self))
+                }
+            }
+
+            public func encode(to encoder: any Encoder) throws {
+                var container = encoder.container(keyedBy: Kind.self)
+                switch self {
+                case .command(let command): try container.encode(command, forKey: .command)
+                case .difference(let difference): try container.encode(difference, forKey: .difference)
+                case .report(let document): try container.encode(document, forKey: .report)
+                }
+            }
         }
 
         /// A command line as it will run; renderers tokenize it for display.

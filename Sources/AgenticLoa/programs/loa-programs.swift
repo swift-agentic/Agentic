@@ -307,7 +307,8 @@ public extension LoaLang.Programs {
                 selected.domains = catalog.domains.filter { domain in
                     domains.contains(domain.name) || domain.aliases.contains(where: domains.contains)
                 }
-                return Output(reference: selected.reference())
+                // Only the named types these domains use.
+                return Output(reference: selected.reference(expanding: Set(selected.domains.map(\.name))))
             }
             let expanded = await Loa.Catalog.expandedDomains(in: context.capability)
             return Output(reference: catalog.reference(expanding: expanded))
