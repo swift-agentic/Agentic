@@ -267,21 +267,26 @@ public struct AgentCapabilities:
     /// What the runtime adds before the first request: all grants unless
     /// excluded here.
     public var grants: AgentCapabilityGrants
+    /// How these capabilities reach the provider: natively (the default), or only
+    /// through entry points such as Loa's programs.
+    public var exposure: AgentCapabilityExposure
 
     public init(
         available: AgentCapabilityScope = .none,
         visible: AgentCapabilityScope = .none,
-        grants: AgentCapabilityGrants = .standard
+        grants: AgentCapabilityGrants = .standard,
+        exposure: AgentCapabilityExposure = .native
     ) {
         self.available = available
         self.visible = visible
         self.grants = grants
+        self.exposure = exposure
     }
 
     public static let none = Self()
 
     private enum CodingKeys: String, CodingKey {
-        case available, visible, grants
+        case available, visible, grants, exposure
     }
 
     public init(from decoder: any Decoder) throws {
@@ -289,11 +294,13 @@ public struct AgentCapabilities:
         self.init(
             available: try container.decode(AgentCapabilityScope.self, forKey: .available),
             visible: try container.decode(AgentCapabilityScope.self, forKey: .visible),
-            grants: try container.decodeIfPresent(AgentCapabilityGrants.self, forKey: .grants) ?? .standard
+            grants: try container.decodeIfPresent(AgentCapabilityGrants.self, forKey: .grants) ?? .standard,
+            exposure: try container.decodeIfPresent(AgentCapabilityExposure.self, forKey: .exposure) ?? .native
         )
     }
 
-    /// Exclusions combine: a grant either side excludes stays excluded.
+    /// Exclusions combine: a grant either side excludes stays excluded. A non-native
+    /// exposure on the right replaces the left's.
     public static func + (
         lhs: Self,
         rhs: Self
@@ -307,7 +314,8 @@ public struct AgentCapabilities:
                 + rhs.visible,
             grants: .init(
                 excluding: lhs.grants.excluded + rhs.grants.excluded
-            )
+            ),
+            exposure: rhs.exposure.route == .native ? lhs.exposure : rhs.exposure
         )
     }
 }

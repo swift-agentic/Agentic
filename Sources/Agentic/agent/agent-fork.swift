@@ -73,6 +73,8 @@ public struct AgentDerivation: Sendable {
     /// Taken out of both the base's available and visible scopes.
     public let removing: AgentCapabilityScope
     public let grants: AgentCapabilityGrants?
+    /// nil keeps the base's exposure.
+    public let exposure: AgentCapabilityExposure?
     public let modelSelection: AgentModelSelection?
     public let delegation: AgentDelegationPolicy?
 
@@ -83,9 +85,11 @@ public struct AgentDerivation: Sendable {
         visible: AgentCapabilityScope = .none,
         removing: AgentCapabilityScope = .none,
         grants: AgentCapabilityGrants? = nil,
+        exposure: AgentCapabilityExposure? = nil,
         modelSelection: AgentModelSelection? = nil,
         delegation: AgentDelegationPolicy? = nil
     ) {
+        self.exposure = exposure
         self.purpose = purpose
         self.instructions = instructions
         self.available = available
@@ -101,7 +105,8 @@ public struct AgentDerivation: Sendable {
         return AgentCapabilities(
             available: merged.available.removing(removing),
             visible: merged.visible.removing(removing),
-            grants: grants ?? merged.grants
+            grants: grants ?? merged.grants,
+            exposure: exposure ?? merged.exposure
         )
     }
 }
