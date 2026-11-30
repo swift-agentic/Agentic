@@ -37,6 +37,14 @@ public struct AgentCapabilitySet:
 }
 
 public extension AgentCapabilitySet {
+    /// Every member as a capability reference: tools, programs, inferences, agents.
+    var references: [CapabilityReference] {
+        tools.map(CapabilityReference.tool)
+            + programs.map(CapabilityReference.program)
+            + inferences.map(CapabilityReference.inference)
+            + agents.map(CapabilityReference.agent)
+    }
+
     func intersecting(
         _ limit: Self
     ) -> Self {

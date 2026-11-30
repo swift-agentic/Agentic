@@ -26,23 +26,34 @@ public struct AgentCapabilityExposure:
     /// available to the agent; they reach only what the agent may reach (a program's tool
     /// calls are scoped to the agent's `available` set).
     public let entries: [CapabilityReference]
+    /// What the model needs to use the entry points (a language, a catalog), appended to
+    /// the agent's instructions; derived parts are rendered for the agent.
+    public let instructions: Instructions
 
     public init(
         route: Route,
-        entries: [CapabilityReference] = []
+        entries: [CapabilityReference] = [],
+        instructions: Instructions = Instructions([])
     ) {
         self.route = route
         self.entries = route == .native ? [] : entries
+        self.instructions = route == .native ? Instructions([]) : instructions
     }
 
     public static let native = Self(route: .native)
 
-    public static func through(_ entries: [CapabilityReference]) -> Self {
-        .init(route: .through, entries: entries)
+    public static func through(
+        _ entries: [CapabilityReference],
+        instructions: Instructions = Instructions([])
+    ) -> Self {
+        .init(route: .through, entries: entries, instructions: instructions)
     }
 
-    public static func alongside(_ entries: [CapabilityReference]) -> Self {
-        .init(route: .alongside, entries: entries)
+    public static func alongside(
+        _ entries: [CapabilityReference],
+        instructions: Instructions = Instructions([])
+    ) -> Self {
+        .init(route: .alongside, entries: entries, instructions: instructions)
     }
 
     /// The entries as a capability set, to add to `available` and `visible`.

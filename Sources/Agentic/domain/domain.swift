@@ -96,9 +96,16 @@ public protocol Domain:
     CatalogProviding
 {
     static var definition: DomainDefinition { get }
+    /// Instructions this domain renders per agent (`Instructions.Part.derived`); installed
+    /// with the domain.
+    static var instructionDerivers: [any InstructionDeriving] { get }
 }
 
 public extension Domain {
+    static var instructionDerivers: [any InstructionDeriving] {
+        []
+    }
+
     static var namespace: Namespace {
         definition.namespace
     }

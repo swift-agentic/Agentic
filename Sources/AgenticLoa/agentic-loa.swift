@@ -19,15 +19,25 @@ public extension LoaLang.Programs {
     }
 }
 
+public extension LoaLang.Programs {
+    /// The language and this agent's catalog, appended to its instructions in Loa mode.
+    static var briefing: Instructions {
+        Instructions([
+            .instruction(LoaLang.Instructions.Language.definition),
+            .derived(LoaLang.Instructions.catalog),
+        ])
+    }
+}
+
 public extension AgentCapabilityExposure {
     /// Loa mode: the provider sees only Loa's programs; every domain is reached by writing
     /// Loa. Authority is unchanged: a program reaches only the agent's available tools.
     static var loa: Self {
-        .through(LoaLang.Programs.entries)
+        .through(LoaLang.Programs.entries, instructions: LoaLang.Programs.briefing)
     }
 
     /// Loa's programs beside the native tools, for comparing the two on the same task.
     static var loaAlongside: Self {
-        .alongside(LoaLang.Programs.entries)
+        .alongside(LoaLang.Programs.entries, instructions: LoaLang.Programs.briefing)
     }
 }

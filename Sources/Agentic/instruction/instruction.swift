@@ -83,11 +83,16 @@ public struct Instructions: Sendable, Codable, Hashable, ExpressibleByArrayLiter
     public enum Part: Sendable, Codable, Hashable {
         case instruction(InstructionDefinition)
         case text(String)
+        /// Rendered for the agent that reads it, from its own capabilities, when its
+        /// session starts (`InstructionDeriving`, installed by a domain). Unresolved it
+        /// contributes nothing.
+        case derived(InstructionIdentifier)
 
         public var content: String {
             switch self {
             case .instruction(let instruction): instruction.content
             case .text(let text): text
+            case .derived: ""
             }
         }
     }
@@ -144,6 +149,34 @@ public struct Instructions: Sendable, Codable, Hashable, ExpressibleByArrayLiter
 
     public var snapshot: InstructionSnapshot {
         .init(content: resolved, composition: self)
+    }
+
+    /// The derived parts, in order.
+    public var derived: [InstructionIdentifier] {
+        parts.compactMap { if case .derived(let identifier) = $0 { identifier } else { nil } }
+    }
+
+    /// Each derived part replaced by what `derive` renders for it; parts it cannot render
+    /// are left out.
+    public func resolving(
+        _ derive: (InstructionIdentifier) async throws -> InstructionDefinition?
+    ) async rethrows -> Instructions {
+        var resolved: [Part] = []
+        for part in parts {
+            guard case .derived(let identifier) = part else {
+                resolved.append(part)
+                continue
+            }
+            if let definition = try await derive(identifier) {
+                resolved.append(.instruction(definition))
+            }
+        }
+        return Instructions(resolved, separator: separator)
+    }
+
+    /// Both compositions in order.
+    public static func + (lhs: Instructions, rhs: Instructions) -> Instructions {
+        Instructions(lhs.parts + rhs.parts, separator: lhs.separator)
     }
 }
 
