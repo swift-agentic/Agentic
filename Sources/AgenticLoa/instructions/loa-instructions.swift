@@ -6,15 +6,22 @@ import Loa
 public extension LoaLang.Instructions {
     @Instruction
     enum Language: Instruction {
+        /// The programs by the names the model calls them.
+        static let run = CapabilityReference.program(LoaLang.Programs.Run.definition.identifier).providerName
+        static let check = CapabilityReference.program(LoaLang.Programs.Check.definition.identifier).providerName
+        static let reference = CapabilityReference.program(LoaLang.Programs.Reference.definition.identifier).providerName
+
         public static let content = """
         LOA
 
         You act by writing Loa programs, not by calling tools one at a time. A goal is a
         program of pages; each page is `page <name> { … }` with statements inside. Write or
-        change one page with `loa_program_run` (goal, page, and source for a new page, or
-        edit with old/new pairs against base `<page>@<revision>`); it checks the goal's pages
-        and runs them in the order they were first written. `loa_program_check` checks a
-        page without running; `loa_program_reference` lists the functions you may call.
+        change one page with `\(run)` (page, and source for a new page, or edit with
+        old/new pairs against base `<page>@<revision>`). It checks the goal and runs that
+        page only: earlier pages are not run again, their bindings are what their last runs
+        left. Without a goal, pages go to this conversation's own goal; name one to start
+        separate work. `\(check)` checks a page without running; `\(reference)` gives the
+        signatures of the domains you name.
 
         let hits = mail.search(
             targets: ["*"],

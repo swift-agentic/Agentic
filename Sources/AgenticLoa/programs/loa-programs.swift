@@ -6,13 +6,20 @@ import Primitives
 import Schema
 
 public extension LoaLang.Programs {
+    /// The goal a page goes to when none is named: the calling session's own, so unrelated
+    /// sessions never share pages; `default` for a run nobody's session started.
+    static func defaultGoal(_ context: ProgramContext) -> String {
+        context.callerSessionID.map { "session-\($0)" } ?? "default"
+    }
+
     /// Writes a page of a goal and runs the goal's program against the installed tools.
     @Program
     struct Run {
         @JSONSchema
         public struct Input: HashableSource {
             /// The goal, by title. Runs of a goal build on each other: completed reads are
-            /// reused and a completed mutation is never repeated. Defaults to `default`.
+            /// reused and a completed mutation is never repeated. Defaults to the calling
+            /// session's own goal (`session-<id>`), or `default` when no session called.
             public let goal: String?
             /// The page to write and run. Only this page runs: earlier pages are not run
             /// again, it reads their bindings as their last runs left them. Without `source`
@@ -88,7 +95,7 @@ public extension LoaLang.Programs {
         /// revisions and ledger are the host's `LoaGoals` store.
         public func run(_ input: Input, in context: ProgramContext) async throws -> Output {
             let goals = try context.capability.require(LoaGoals.self)
-            let goal = try await goals.goal(titled: input.goal ?? "default", in: context.capability.workspace)
+            let goal = try await goals.goal(titled: input.goal ?? LoaLang.Programs.defaultGoal(context), in: context.capability.workspace)
 
             // The page this run executes: the one written, or the one named.
             var target = input.page
@@ -203,7 +210,7 @@ public extension LoaLang.Programs {
     struct Check {
         @JSONSchema
         public struct Input: HashableSource {
-            /// The goal whose earlier pages the page may read. Defaults to `default`.
+            /// The goal whose earlier pages the page may read. Defaults as in `Run`.
             public let goal: String?
             /// The page to check, `page <name> { … }`; it replaces the goal's page of that
             /// name for the check. Without it, the goal's pages are checked as they are.
@@ -235,7 +242,7 @@ public extension LoaLang.Programs {
 
         public func run(_ input: Input, in context: ProgramContext) async throws -> Output {
             let goals = try context.capability.require(LoaGoals.self)
-            let goal = try await goals.goal(titled: input.goal ?? "default", in: context.capability.workspace)
+            let goal = try await goals.goal(titled: input.goal ?? LoaLang.Programs.defaultGoal(context), in: context.capability.workspace)
             var pages = try await goals.pages(of: goal).map { LoaPageSource(name: $0.name, source: $0.source) }
             do {
                 if let source = input.source {

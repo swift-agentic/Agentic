@@ -248,6 +248,48 @@ enum AgenticLoaTestSuite {
                 """, "reference")
         }
 
+        Test("a record that recurs is named once, after the field that holds it") {
+            let intent: JSONValue = .object([
+                "type": "object",
+                "properties": .object([
+                    "id": .object(["type": "string"]),
+                    "status": .object(["type": "string"]),
+                    "title": .object(["type": "string"]),
+                ]),
+                "required": ["id", "status", "title"],
+            ])
+            let catalog = Loa.Catalog(inspections: [
+                Capabilities.tool(
+                    "intents_tool_list",
+                    purpose: "List intents.",
+                    output: .object([
+                        "type": "object",
+                        "properties": .object(["intents": .object(["type": "array", "items": intent])]),
+                        "required": ["intents"],
+                    ]),
+                    risk: .observe
+                ),
+                Capabilities.tool(
+                    "intents_tool_read",
+                    purpose: "Read an intent.",
+                    output: .object([
+                        "type": "object",
+                        "properties": .object(["intent": intent]),
+                        "required": ["intent"],
+                    ]),
+                    risk: .observe
+                ),
+            ])
+            let reference = catalog.reference()
+            try Expect.equal(reference, """
+                intents
+                  intents.list() -> .{ .intents: [Intent] } · read — List intents.
+                  intents.read() -> .{ .intent: Intent } · read — Read an intent.
+
+                type Intent = .{ .id: string, .status: string, .title: string }
+                """, "reference")
+        }
+
         Test("a run without the host's goal store does not start") {
             var threw = false
             do {

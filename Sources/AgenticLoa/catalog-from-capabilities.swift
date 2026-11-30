@@ -53,6 +53,109 @@ public extension Loa.Catalog {
             let aliases = domains.first { $0.name?.raw == name }?.aliases.map(\.raw) ?? []
             return Loa.Domain(name, aliases: aliases, functions: functions[name] ?? [])
         })
+        self = namingRecurringRecords()
+    }
+
+    /// The same catalog with every record of at least `minimumFields` fields that occurs more
+    /// than once written once as a named type (`type Intent = .{ … }`) and referred to by
+    /// name. The name comes from the field that holds it (`intents: [Intent]`), else from the
+    /// function that returns it (`IntentsRead`).
+    func namingRecurringRecords(minimumFields: Int = 3) -> Loa.Catalog {
+        var counts: [String: Int] = [:]
+        var hints: [String: [String: Int]] = [:]
+        var resultHints: [String: String] = [:]
+
+        func count(_ type: Loa.ValueType, hint: String?, result: String?) {
+            switch type {
+            case .optional(let wrapped):
+                count(wrapped, hint: hint, result: result)
+            case .array(let element):
+                count(element, hint: hint.map(Self.singular), result: result)
+            case .dictionary(_, let value):
+                count(value, hint: hint.map(Self.singular), result: result)
+            case .record(let record):
+                for field in record.fields {
+                    count(field.type, hint: field.name, result: nil)
+                }
+                guard record.name == nil, record.fields.count >= minimumFields else { return }
+                let key = type.description
+                counts[key, default: 0] += 1
+                if let hint { hints[key, default: [:]][hint, default: 0] += 1 }
+                if let result, resultHints[key] == nil { resultHints[key] = result }
+            default:
+                return
+            }
+        }
+        for domain in domains {
+            for function in domain.functions {
+                count(function.result, hint: nil, result: domain.name + "_" + function.name)
+                for parameter in function.parameters {
+                    count(parameter.type, hint: parameter.label, result: nil)
+                }
+            }
+        }
+
+        var names: [String: String] = [:]
+        var taken = Set(types.keys)
+        for key in counts.keys.sorted() where counts[key, default: 0] > 1 {
+            let hint = hints[key]?.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key ?? resultHints[key] ?? "Record"
+            var name = Self.typeName(hint)
+            var suffix = 2
+            while taken.contains(name) {
+                name = Self.typeName(hint) + String(suffix)
+                suffix += 1
+            }
+            taken.insert(name)
+            names[key] = name
+        }
+        guard !names.isEmpty else { return self }
+
+        var named = types
+        func rewrite(_ type: Loa.ValueType) -> Loa.ValueType {
+            switch type {
+            case .optional(let wrapped):
+                return .optional(rewrite(wrapped))
+            case .array(let element):
+                return .array(rewrite(element))
+            case .dictionary(let key, let value):
+                return .dictionary(rewrite(key), rewrite(value))
+            case .record(let record):
+                let fields = record.fields.map { Loa.Field($0.name, rewrite($0.type), hasDefault: $0.hasDefault) }
+                guard let name = names[type.description] else {
+                    return .record(.init(record.name, fields))
+                }
+                named[name] = .record(.init(nil, fields))
+                return .named(name)
+            default:
+                return type
+            }
+        }
+        let domains = domains.map { domain in
+            Loa.Domain(domain.name, aliases: domain.aliases, functions: domain.functions.map { function in
+                Loa.Function(
+                    function.name,
+                    parameters: function.parameters.map { Loa.Parameter($0.label, rewrite($0.type), required: $0.required) },
+                    result: rewrite(function.result),
+                    effect: function.effect,
+                    repeats: function.repeats,
+                    settles: function.settles,
+                    summary: function.summary
+                )
+            })
+        }
+        return Loa.Catalog(domains: domains, types: named)
+    }
+
+    /// `intents` → `intent`.
+    static func singular(_ name: String) -> String {
+        if name.hasSuffix("ies") { return String(name.dropLast(3)) + "y" }
+        if name.hasSuffix("s"), !name.hasSuffix("ss") { return String(name.dropLast()) }
+        return name
+    }
+
+    /// `pending_intent` → `PendingIntent`.
+    static func typeName(_ hint: String) -> String {
+        hint.split(separator: "_").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 
     /// How the dispatcher's risk reads as a Loa effect.

@@ -190,3 +190,14 @@ public struct ProgramContext: Sendable {
         return artifactStore
     }
 }
+
+public extension ProgramContext {
+    /// Metadata key for the agent session that called the program, set by the runtime when
+    /// a model invokes it; absent when the host or a person runs it.
+    static let callerSessionMetadataKey = "caller_session"
+
+    /// The agent session that called this program, when a model did.
+    var callerSessionID: String? {
+        metadata[Self.callerSessionMetadataKey]
+    }
+}
