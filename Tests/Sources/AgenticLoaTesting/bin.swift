@@ -433,7 +433,7 @@ enum AgenticLoaTestSuite {
             let shape = try await runGoal(.init(goal: "g", source: "page a {\n}\npage b {\n}"), goals: goals)
             try Expect.equal(shape.status, "invalid", "one page per file")
 
-            let restarted = LoaGoals(directory: goals.directory)
+            let restarted = LoaGoals(directory: await goals.directory)
             let again = try await runGoal(.init(goal: "g"), goals: restarted)
             try Expect.equal(again.pages, ["survey@3 by outside", "use@1 by agent"], "the store reads the same goal")
             let runs = try await restarted.events(of: goal).filter { if case .run = $0 { true } else { false } }
