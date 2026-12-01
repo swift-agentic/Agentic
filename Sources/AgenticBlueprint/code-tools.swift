@@ -1,8 +1,10 @@
 import Agentic
 import Blueprint
 import BlueprintText
+import BlueprintViews
 import Foundation
 import Macros
+import Reporting
 import Schema
 
 public extension Code {
@@ -40,6 +42,81 @@ public extension Code {
         public let via: String?
         public let path: String
         public let line: Int
+    }
+}
+
+public extension Code {
+    /// A symbol in a neighbourhood graph.
+    @JSONSchema
+    struct GraphNode: Sendable, Codable, Hashable {
+        public let key: String
+        public let display: String
+        public let kind: String
+        public let path: String
+        public let line: Int
+    }
+
+    /// A certain edge, user → used (caller → callee).
+    @JSONSchema
+    struct GraphEdge: Sendable, Codable, Hashable {
+        public let source: String
+        public let destination: String
+        public let relation: String
+        public let basis: String
+        /// The requirement a dispatch call goes through.
+        public let via: String?
+        public let path: String
+        public let line: Int
+    }
+
+    /// The certain edges around a symbol, as a graph for views.
+    @JSONSchema
+    struct Neighbourhood: Sendable, Codable, Hashable {
+        public let focus: String
+        public let incoming: Bool
+        public let nodes: [Code.GraphNode]
+        public let edges: [Code.GraphEdge]
+        /// Candidate and unresolved edges, not drawn.
+        public let uncertain: Int
+        public let truncated: Bool
+
+        init(_ view: BlueprintViews.NeighbourhoodView) {
+            self.focus = view.focus
+            self.incoming = view.incoming
+            self.nodes = view.nodes.map { GraphNode(key: $0.key, display: $0.display, kind: $0.kind, path: $0.path, line: $0.line) }
+            self.edges = view.edges.map {
+                GraphEdge(source: $0.source, destination: $0.destination, relation: $0.relation, basis: $0.basis,
+                          via: $0.via, path: $0.path, line: $0.line)
+            }
+            self.uncertain = view.uncertain
+            self.truncated = view.truncated
+        }
+
+        var view: BlueprintViews.NeighbourhoodView {
+            BlueprintViews.NeighbourhoodView(
+                focus: focus,
+                incoming: incoming,
+                nodes: nodes.map { .init(key: $0.key, display: $0.display, kind: $0.kind, path: $0.path, line: $0.line) },
+                edges: edges.map {
+                    .init(source: $0.source, destination: $0.destination, relation: $0.relation, basis: $0.basis,
+                          via: $0.via, path: $0.path, line: $0.line)
+                },
+                uncertain: uncertain,
+                truncated: truncated
+            )
+        }
+    }
+
+    /// One declaration of an outline, for views.
+    @JSONSchema
+    struct OutlineRow: Sendable, Codable, Hashable {
+        public let depth: Int
+        public let name: String
+        public let kind: String
+        public let key: String?
+        public let line: Int
+        public let detail: String?
+        public let references: Int
     }
 }
 
@@ -113,9 +190,12 @@ public extension Code.Tools {
         @JSONSchema
         public struct Output: HashableResult {
             public let path: String
+            public let module: String
             public let declarations: Int
             /// Edge counts by basis: `lexical 12`, `unresolved 3`.
             public let edges: [String]
+            /// The declarations in source order, nested by depth.
+            public let rows: [Code.OutlineRow]
             public let text: String
         }
 
@@ -133,10 +213,29 @@ public extension Code.Tools {
             }
             return Output(
                 path: outline.path,
+                module: outline.module,
                 declarations: outline.entries.count,
                 edges: outline.bases.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" },
+                rows: BlueprintViews.OutlineView(outline).rows.map {
+                    Code.OutlineRow(depth: $0.depth, name: $0.name, kind: $0.kind, key: $0.key, line: $0.line,
+                                    detail: $0.detail, references: $0.references)
+                },
                 text: BlueprintText.outline(outline)
             )
+        }
+
+        /// The file's declarations as a table, beside the text the model reads.
+        public func present(_ output: Output, input _: Input, preflight _: ToolPreflight?) -> ToolPresentation? {
+            let view = BlueprintViews.OutlineView(
+                path: output.path,
+                module: output.module,
+                bases: [:],
+                rows: output.rows.map {
+                    .init(depth: $0.depth, name: $0.name, kind: $0.kind, key: $0.key, line: $0.line,
+                          detail: $0.detail, references: $0.references)
+                }
+            )
+            return (try? BlueprintViews.outline(view)).map { ToolPresentation($0, placement: .inspector) }
         }
 
         public func render(_ output: Output, input _: Input) -> String? {
@@ -190,6 +289,8 @@ public extension Code.Tools {
             public let pages: Int
             public let rows: [Code.EdgeRow]
             public let frontier: [String]
+            /// The certain edges around the symbol, for the graph view.
+            public let neighbourhood: Code.Neighbourhood
             public let text: String
         }
 
@@ -232,8 +333,25 @@ public extension Code.Tools {
                     )
                 },
                 frontier: page.frontier.map(\.symbol.key),
+                neighbourhood: Code.Neighbourhood(
+                    BlueprintViews.NeighbourhoodView(
+                        index.neighbourhood(
+                            Blueprint.NeighbourhoodRequest(
+                                symbol: id,
+                                direction: input.direction == .outgoing ? .outgoing : .incoming,
+                                depth: min(max(input.depth ?? 1, 1), 4),
+                                dispatch: input.dispatch ?? true
+                            )
+                        )
+                    )
+                ),
                 text: BlueprintText.page(page)
             )
+        }
+
+        /// The neighbourhood as a graph and an edge table, under the answer.
+        public func present(_ output: Output, input _: Input, preflight _: ToolPreflight?) -> ToolPresentation? {
+            (try? BlueprintViews.neighbourhood(output.neighbourhood.view)).map { ToolPresentation($0) }
         }
 
         public func render(_ output: Output, input: Input) -> String? {

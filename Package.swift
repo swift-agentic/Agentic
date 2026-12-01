@@ -316,6 +316,8 @@ let package = Package(
                 "Agentic",
                 .product(name: "Blueprint", package: "Blueprint"),
                 .product(name: "BlueprintText", package: "Blueprint"),
+                .product(name: "BlueprintViews", package: "Blueprint"),
+                .product(name: "Reporting", package: "Reporting"),
                 .product(name: "IO", package: "IO"),
                 .product(name: "Workspace", package: "Workspace"),
                 .product(name: "Macros", package: "Macros"),
