@@ -80,6 +80,12 @@ let package = Package(
             targets: ["AgenticMath"]
         ),
 
+        // opt-in code map: declarations and references with their basis (Blueprint)
+        .library(
+            name: "AgenticBlueprint",
+            targets: ["AgenticBlueprint"]
+        ),
+
         // opt-in durable task graph and typed assignments
         .library(
             name: "AgenticTasks",
@@ -219,6 +225,10 @@ let package = Package(
             branch: "master"
         ),
         .package(
+            url: "https://github.com/swift-tooling/Blueprint.git",
+            branch: "master"
+        ),
+        .package(
             url: "https://github.com/swift-lco/Writers.git",
             branch: "master"
         ),
@@ -297,6 +307,18 @@ let package = Package(
                 .product(name: "Math", package: "Math"),
                 .product(name: "Macros", package: "Macros"),
                 .product(name: "Primitives", package: "Primitives"),
+                .product(name: "Schema", package: "Schema"),
+            ]
+        ),
+        .target(
+            name: "AgenticBlueprint",
+            dependencies: [
+                "Agentic",
+                .product(name: "Blueprint", package: "Blueprint"),
+                .product(name: "BlueprintText", package: "Blueprint"),
+                .product(name: "IO", package: "IO"),
+                .product(name: "Workspace", package: "Workspace"),
+                .product(name: "Macros", package: "Macros"),
                 .product(name: "Schema", package: "Schema"),
             ]
         ),
