@@ -79,8 +79,11 @@ public extension Code {
         /// Candidate and unresolved edges, not drawn.
         public let uncertain: Int
         public let truncated: Bool
+        /// The package root, so the conversation can open an explorer here.
+        public let root: String
 
-        init(_ view: BlueprintViews.NeighbourhoodView) {
+        init(_ view: BlueprintViews.NeighbourhoodView, root: String) {
+            self.root = root
             self.focus = view.focus
             self.incoming = view.incoming
             self.nodes = view.nodes.map { GraphNode(key: $0.key, display: $0.display, kind: $0.kind, path: $0.path, line: $0.line) }
@@ -102,7 +105,8 @@ public extension Code {
                           via: $0.via, path: $0.path, line: $0.line)
                 },
                 uncertain: uncertain,
-                truncated: truncated
+                truncated: truncated,
+                root: root
             )
         }
     }
@@ -343,7 +347,8 @@ public extension Code.Tools {
                                 dispatch: input.dispatch ?? true
                             )
                         )
-                    )
+                    ),
+                    root: index.root
                 ),
                 text: BlueprintText.page(page)
             )

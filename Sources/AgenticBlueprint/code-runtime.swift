@@ -30,15 +30,10 @@ public extension Code {
         public var errorDescription: String? { description }
     }
 
-    /// Indexes per package root, reused until a source file's size or modification time changes.
+    /// Indexes per package root, reused until a source file's size or
+    /// modification time changes. The cache is shared by every session in
+    /// the process, so a view opened from a tool's result reuses its index.
     actor Runtime {
-        private struct Entry {
-            var stamp: [String]
-            var index: Blueprint.Index
-        }
-
-        private var entries: [String: Entry] = [:]
-
         public init() {}
 
         public func index(root: URL) throws -> Blueprint.Index {
@@ -48,12 +43,46 @@ public extension Code {
                 let modified = metadata?.modifiedAt?.timeIntervalSince1970 ?? 0
                 return "\(source.path)|\(modified)|\(metadata?.byteCount ?? -1)"
             }
-            if let entry = entries[workspace.root.path], entry.stamp == stamp {
-                return entry.index
+            if let index = IndexCache.shared.index(root: workspace.root.path, stamp: stamp) {
+                return index
             }
             let index = try workspace.index()
-            entries[workspace.root.path] = Entry(stamp: stamp, index: index)
+            IndexCache.shared.store(index, root: workspace.root.path, stamp: stamp)
             return index
+        }
+
+        /// The last index built for `root`, without checking files: for a view
+        /// opened right after the tool call that built it.
+        public nonisolated static func cachedIndex(root: String) -> Blueprint.Index? {
+            IndexCache.shared.latest(root: root)
+        }
+    }
+
+    /// Process-wide index store behind a lock.
+    final class IndexCache: @unchecked Sendable {
+        static let shared = IndexCache()
+
+        private struct Entry {
+            var stamp: [String]
+            var index: Blueprint.Index
+        }
+
+        private let lock = NSLock()
+        private var entries: [String: Entry] = [:]
+
+        func index(root: String, stamp: [String]) -> Blueprint.Index? {
+            lock.withLock {
+                guard let entry = entries[root], entry.stamp == stamp else { return nil }
+                return entry.index
+            }
+        }
+
+        func latest(root: String) -> Blueprint.Index? {
+            lock.withLock { entries[root]?.index }
+        }
+
+        func store(_ index: Blueprint.Index, root: String, stamp: [String]) {
+            lock.withLock { entries[root] = Entry(stamp: stamp, index: index) }
         }
     }
 
