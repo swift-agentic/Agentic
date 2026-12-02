@@ -114,6 +114,24 @@ public extension Code {
         }
     }
 
+    /// A symbol in the code report, with its count (users, uncertain edges).
+    @JSONSchema
+    struct ReportRow: Sendable, Codable, Hashable {
+        public let key: String
+        public let display: String
+        public let path: String
+        public let line: Int
+        public let count: Int
+    }
+
+    /// Certain edges from one module into another.
+    @JSONSchema
+    struct Crossing: Sendable, Codable, Hashable {
+        public let from: String
+        public let to: String
+        public let edges: Int
+    }
+
     /// One declaration of an outline, for views.
     @JSONSchema
     struct OutlineRow: Sendable, Codable, Hashable {
@@ -369,6 +387,79 @@ public extension Code.Tools {
             }
             return output.text
                 + "\n[\(Self.definition.identifier.rawValue) {\"symbol\": \"\(output.focus.key)\", \"page\": \(output.page + 1)} continues.]"
+        }
+    }
+
+    @Tool("report")
+    struct Report: Tool {
+        @JSONSchema
+        public struct Input: HashableSource {
+            /// Rows per section; default 15.
+            public let limit: Int?
+            public let path: String?
+
+            public init(limit: Int? = nil, path: String? = nil) {
+                self.limit = limit
+                self.path = path
+            }
+        }
+
+        @JSONSchema
+        public struct Output: HashableResult {
+            public let symbols: Int
+            /// Most-used symbols: count = distinct symbols using them through certain edges.
+            public let hubs: [Code.ReportRow]
+            public let crossings: [Code.Crossing]
+            /// Reached only by candidate or unresolved edges: check before renaming.
+            public let uncertain_only: [Code.ReportRow]
+            /// Not public, not an override, requirement or witness, and nothing refers to them: check before deleting.
+            public let unreferenced: [Code.ReportRow]
+            public let unreferenced_total: Int
+            public let text: String
+        }
+
+        public static let purpose =
+            "What matters in a package or monorepo: most-used symbols, edges between modules, symbols only uncertain edges reach, and declarations nothing refers to."
+        public static let risk: ActionRisk = .observe
+
+        public init() {}
+
+        public func call(_ input: Input, in context: CapabilityContext) async throws -> Output {
+            let root = try Code.packageRoot(path: input.path, in: context)
+            let index = try await context.require(Code.Runtime.self).index(root: root)
+            let report = index.report(limit: min(max(input.limit ?? 15, 1), 100))
+            let view = BlueprintViews.ReportView(report)
+            func rows(_ items: [BlueprintViews.ReportRow]) -> [Code.ReportRow] {
+                items.map { Code.ReportRow(key: $0.key, display: $0.display, path: $0.path, line: $0.line, count: $0.count) }
+            }
+            return Output(
+                symbols: view.symbols,
+                hubs: rows(view.hubs),
+                crossings: view.crossings.map { Code.Crossing(from: $0.from, to: $0.to, edges: $0.edges) },
+                uncertain_only: rows(view.uncertainOnly),
+                unreferenced: rows(view.unreferenced),
+                unreferenced_total: view.unreferencedTotal,
+                text: BlueprintText.report(report)
+            )
+        }
+
+        public func render(_ output: Output, input _: Input) -> String? {
+            output.text
+        }
+
+        public func present(_ output: Output, input _: Input, preflight _: ToolPreflight?) -> ToolPresentation? {
+            func rows(_ items: [Code.ReportRow]) -> [BlueprintViews.ReportRow] {
+                items.map { .init(key: $0.key, display: $0.display, path: $0.path, line: $0.line, count: $0.count) }
+            }
+            let view = BlueprintViews.ReportView(
+                symbols: output.symbols,
+                hubs: rows(output.hubs),
+                crossings: output.crossings.map { .init(from: $0.from, to: $0.to, edges: $0.edges) },
+                uncertainOnly: rows(output.uncertain_only),
+                unreferenced: rows(output.unreferenced),
+                unreferencedTotal: output.unreferenced_total
+            )
+            return (try? BlueprintViews.report(view)).map { ToolPresentation($0) }
         }
     }
 }
