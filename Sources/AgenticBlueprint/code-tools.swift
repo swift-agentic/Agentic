@@ -39,6 +39,9 @@ public extension Code {
         public let key: String?
         public let display: String?
         public let basis: String
+        /// The weakest basis on the path from the focus: a row two hops out
+        /// is only as certain as its weakest hop.
+        public let certainty: String
         public let via: String?
         public let path: String
         public let line: Int
@@ -331,6 +334,7 @@ public extension Code.Tools {
                         key: row.symbol?.key,
                         display: row.symbol?.display,
                         basis: row.basis,
+                        certainty: row.pathBasis,
                         via: row.via,
                         path: row.site.path,
                         line: row.site.line
