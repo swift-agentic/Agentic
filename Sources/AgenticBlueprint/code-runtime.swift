@@ -86,7 +86,7 @@ public extension Code {
         }
     }
 
-    /// The package to map: the nearest `Package.swift` at or above `path`, inside the workspace.
+    /// What to map: the monorepo holding `path`, or the nearest package, inside the workspace.
     static func packageRoot(
         path: String?,
         in context: CapabilityContext
@@ -101,6 +101,11 @@ public extension Code {
         let rootPath = workspace.rootURL.standardizedFileURL.path
         guard start.path.hasPrefix(rootPath) else {
             throw Failure.path_outside_workspace(relative)
+        }
+        // A monorepo inside the workspace maps whole, so its packages see each other.
+        let world = Blueprint.Workspace.worldRoot(containing: start)
+        if world.path.hasPrefix(rootPath) {
+            return world
         }
         let package = Blueprint.Workspace.packageRoot(containing: start)
         return package.path.hasPrefix(rootPath) ? package : start
