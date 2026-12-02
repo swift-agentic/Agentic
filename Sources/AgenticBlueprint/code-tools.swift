@@ -132,6 +132,26 @@ public extension Code {
         public let edges: Int
     }
 
+    /// Where text matched: the material it is in.
+    @JSONSchema
+    enum Material: String, Codable, Sendable, Hashable, CaseIterable {
+        case literal
+        case comment
+        case code
+    }
+
+    /// One place holding matches: a symbol (key set) or a file.
+    @JSONSchema
+    struct ContentPlace: Sendable, Codable, Hashable {
+        /// Nil at file level.
+        public let key: String?
+        public let display: String
+        public let path: String
+        public let line: Int
+        /// Every match in it, listed or not.
+        public let count: Int
+    }
+
     /// One declaration of an outline, for views.
     @JSONSchema
     struct OutlineRow: Sendable, Codable, Hashable {
@@ -460,6 +480,86 @@ public extension Code.Tools {
                 unreferencedTotal: output.unreferenced_total
             )
             return (try? BlueprintViews.report(view)).map { ToolPresentation($0) }
+        }
+    }
+
+    @Tool("contains")
+    struct Contains: Tool {
+        @JSONSchema
+        public struct Input: HashableSource {
+            /// Text to find inside the code: a CSS variable, a phrase, a call.
+            public let text: String
+            /// Materials to search; default all.
+            public let materials: [Code.Material]?
+            /// Leave out lines containing any of these.
+            public let exclude: [String]?
+            public let ignore_case: Bool?
+            /// Leave out test and benchmark modules.
+            public let sources_only: Bool?
+            /// Match lines listed in the text; every place is counted. Default 60.
+            public let limit: Int?
+            public let path: String?
+
+            public init(text: String, materials: [Code.Material]? = nil, exclude: [String]? = nil, ignore_case: Bool? = nil,
+                        sources_only: Bool? = nil, limit: Int? = nil, path: String? = nil) {
+                self.text = text
+                self.materials = materials
+                self.exclude = exclude
+                self.ignore_case = ignore_case
+                self.sources_only = sources_only
+                self.limit = limit
+                self.path = path
+            }
+        }
+
+        @JSONSchema
+        public struct Output: HashableResult {
+            public let text: String
+            public let total: Int
+            /// Places holding matches, most first; a key can be expanded to follow it.
+            public let places: [Code.ContentPlace]
+            public let rendered: String
+        }
+
+        public static let purpose =
+            "Find text inside the code (strings, comments, code) and see which symbols hold it, most first. The code find tool matches names; this matches contents, e.g. a CSS variable used in components."
+        public static let risk: ActionRisk = .observe
+
+        public init() {}
+
+        public func call(_ input: Input, in context: CapabilityContext) async throws -> Output {
+            let root = try Code.packageRoot(path: input.path, in: context)
+            let index = try await context.require(Code.Runtime.self).index(root: root)
+            let materials = input.materials.map { Set($0.compactMap { Blueprint.Material(rawValue: $0.rawValue) }) }
+                ?? Set(Blueprint.Material.allCases)
+            let result = index.contains(
+                Blueprint.ContainsRequest(
+                    text: input.text,
+                    materials: materials,
+                    excluding: input.exclude ?? [],
+                    ignoreCase: input.ignore_case ?? false,
+                    sourcesOnly: input.sources_only ?? false,
+                    limit: min(max(input.limit ?? 60, 1), 500)
+                )
+            )
+            return Output(
+                text: result.text,
+                total: result.total,
+                places: result.hits.map { hit in
+                    Code.ContentPlace(
+                        key: hit.symbol?.key,
+                        display: hit.symbol?.display ?? "(file level)",
+                        path: hit.path,
+                        line: hit.symbol?.line ?? 0,
+                        count: hit.count
+                    )
+                },
+                rendered: BlueprintText.contains(result)
+            )
+        }
+
+        public func render(_ output: Output, input _: Input) -> String? {
+            output.rendered
         }
     }
 }

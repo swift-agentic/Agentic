@@ -7,12 +7,15 @@ public extension Code.Instructions {
         private static let outline = Code.Tools.Outline.definition.identifier.rawValue
         private static let expand = Code.Tools.Expand.definition.identifier.rawValue
         private static let report = Code.Tools.Report.definition.identifier.rawValue
+        private static let contains = Code.Tools.Contains.definition.identifier.rawValue
 
         public static let content = """
         Use the code tools before reading files to find where something is declared and
         who uses it: \(find) for a name, \(outline) for one file, \(expand) for the
         callers or callees of one symbol, \(report) for what matters in the whole
-        package (most-used symbols, module crossings, unreferenced declarations).
+        package (most-used symbols, module crossings, unreferenced declarations),
+        \(contains) for text inside the code (a CSS variable in strings, a phrase in
+        comments) mapped to the symbols holding it.
         Pass keys from \(find) to \(expand).
         Every edge has a basis. lexical, qualified and labels are resolved and are the
         sites a change must update; inferred is resolved through declared types along
