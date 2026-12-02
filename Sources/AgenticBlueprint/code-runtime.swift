@@ -120,6 +120,9 @@ public extension Code {
             return id
         case .missing:
             throw Failure.no_symbol(query)
+        case let .similar(ids):
+            let close = ids.prefix(5).map { "\(index.symbols[$0].display) (\(index.symbols[$0].key))" }
+            throw Failure.no_symbol(query + "; close: " + close.joined(separator: "; "))
         case let .ambiguous(ids):
             let names = ids.prefix(8).map { "\(index.symbols[$0].display) (\(index.symbols[$0].key))" }
             throw Failure.ambiguous_symbol("\(query) matches \(ids.count) symbols: " + names.joined(separator: "; "))
