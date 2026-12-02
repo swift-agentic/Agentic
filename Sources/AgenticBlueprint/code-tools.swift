@@ -561,5 +561,13 @@ public extension Code.Tools {
         public func render(_ output: Output, input _: Input) -> String? {
             output.rendered
         }
+
+        /// Every place holding the text, under the answer.
+        public func present(_ output: Output, input _: Input, preflight _: ToolPreflight?) -> ToolPresentation? {
+            let rows = output.places.map {
+                BlueprintViews.ReportRow(key: $0.key ?? "", display: $0.display, path: $0.path, line: $0.line, count: $0.count)
+            }
+            return (try? BlueprintViews.places(text: output.text, total: output.total, places: rows)).map { ToolPresentation($0) }
+        }
     }
 }
